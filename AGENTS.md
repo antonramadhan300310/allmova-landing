@@ -7,3 +7,83 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+# AGENTS.md — allmova-landing
+
+Situs web resmi ALLMOVA + panel admin internal. Next.js App Router (Next 16), React 19,
+TypeScript, Tailwind 3, Supabase. Deploy Vercel: https://allmova.vercel.app.
+Repo pasangan: `antonramadhan300310/strava-3d-app` (aplikasi Android). Keduanya berbagi
+project Supabase yang sama.
+
+## Perintah
+
+```bash
+npm install
+npm run dev        # next dev
+npm run build      # next build
+npm run lint       # eslint .
+npx tsc --noEmit   # typecheck
+```
+
+Tidak ada test runner di repo ini; verifikasi = `npx tsc --noEmit` + `npm run build` +
+`npm run lint`. CI juga menjalankan Gitleaks, Semgrep, `npm audit`, ZAP (manual), dan audit
+RLS Supabase (`scripts/security/verify-supabase-rls.mjs`).
+
+## Struktur
+
+```
+src/app/                 /, /tutorial, /admin, /privacy, layout, globals.css
+src/components/          landing (Hero, Features, Screenshots, Pricing, InstallGuide, Footer, Navbar)
+src/components/tutorial/ tutorialSections.tsx (6 topik) + TutorialAccordion.tsx
+src/components/admin/    AdminPanel → AdminLogin | AdminDashboard (tabs) → modals/panels
+src/config/site.ts       konten & harga & WhatsApp & appVersion
+src/config/supabase.ts   URL/anon key + getSupabaseClient()
+src/lib/admin.ts         normalisasi user, status tier, filter, format, error RPC
+src/lib/announcements.ts normalisasi pengumuman, format waktu, pesan error GRANT/RLS
+src/lib/curatedRoutes.ts tipe rute, parse GPX, polyline preview
+src/lib/screenshots.ts   slot screenshot + cache-busting
+scripts/security/        audit SAST/DAST/RLS + build-summary
+docs/                    DOCUMENTATION.md (acuan lengkap), MEMORY.md (catatan kerja)
+```
+
+## Konvensi
+
+- Copy UI **Bahasa Indonesia**; identifier/kode **Inggris**. Diff minimal.
+- Konten landing di `src/config/site.ts`; jangan hardcode nomor WhatsApp/harga di komponen.
+- Tailwind token: `charcoal #0D1112`, `surface #141A1C`, `lime #B9F51E` (+ `lime-soft`,
+  `lime-deep`), border `hairline`, utility `container-page`, `eyebrow`, `btn-lime`,
+  `btn-ghost`. Font Plus Jakarta Sans via `@fontsource`.
+- Halaman interaktif memakai `"use client"` (admin, tutorial accordion). Metadata/SEO tetap
+  di server component (`page.tsx`).
+- Jangan menambah CSP tanpa menguji Supabase/Google OAuth/unduhan APK.
+- Tugas dokumentasi hanya boleh menyentuh `.md`; jangan ubah `src/` atau `package.json`.
+
+## Aturan data Supabase
+
+- `/admin` hanya untuk `public.profiles.is_owner = true`. Semua operasi user/langganan lewat
+  RPC `admin_*` (security definer + cek Owner), bukan UPDATE tabel langsung.
+- Pengumuman memakai akses tabel langsung `public.announcements` (select/insert/delete) dengan
+  kolom `title, message, is_active, created_by, created_at`. Ini **wajib** disertai GRANT dan
+  RLS Owner; lihat `docs/DOCUMENTATION.md` bagian 5.
+- Anon key bersifat publik. Jangan pernah menambahkan service role key ke repo/Vercel client.
+- Error PostgREST dipetakan ke pesan Indonesia lewat `describeAnnouncementError()` dan
+  `describeRpcError()`; pertahankan pemetaan saat menambah query.
+
+## Sinkronisasi lintas repo
+
+- `/tutorial` dibuka aplikasi lewat `TUTORIAL_URL = https://allmova.vercel.app/tutorial`
+  (`src/lib/tutorial.ts` di app; Custom Tab di native). Jaga URL dan anchor tetap stabil.
+- Pengumuman ditulis panel lalu dibaca lonceng aplikasi (`NotificationBell` +
+  `useAnnouncements`): filter `is_active = true`, urut `created_at desc`, limit 20. Aplikasi
+  menerima alias kolom (`message`/`body`, `published_at`, `level`).
+- Rute kurasi ditulis panel lewat RPC dan dibaca aplikasi sebagai polyline `[lat,lng]`.
+- Perubahan skema harus dicatat di kedua repo (migrasi di `strava-3d-app/supabase/migrations`
+  atau SQL manual Supabase) dan di `docs/MEMORY.md` repo ini.
+
+## Memori terakhir (2026-11-30)
+
+Audit kode `main` + penyelarasan dokumentasi. Kondisi terbaru: halaman `/tutorial` (accordion
+6 topik + CTA bantuan), tab **Pengumuman** di `/admin` dengan helper
+`src/lib/announcements.ts`, dan catatan operasional RLS/GRANT `public.announcements`.
+Detail lengkap, termasuk selisih skema `body` vs `message` dan RPC admin yang diprovisi
+manual, ada di `docs/MEMORY.md`.

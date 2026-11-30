@@ -1,0 +1,137 @@
+# Memori Repo — allmova-landing
+
+Catatan kerja dan pengetahuan operasional untuk repositori ini. Dokumen ini sengaja dibuat
+ringkas dan faktual; acuan produk lengkap ada di [`DOCUMENTATION.md`](DOCUMENTATION.md).
+
+Terakhir diperbarui: **30 November 2026** (audit kode `main`, commit `6587717`).
+
+---
+
+## Status terakhir
+
+Pekerjaan terakhir yang tercatat di repo ini:
+
+1. **Halaman `/tutorial`** — Panduan Penggunaan mobile-first dengan accordion 6 topik
+   (`rekam-gps`, `rute-3d`, `gpx`, `profil-ftp`, `status-akun`, `update-ota`), topik pertama
+   terbuka otomatis, chip navigasi yang bisa digeser, dan CTA bantuan WhatsApp + email +
+   unduhan APK. Metadata canonical `/tutorial`.
+2. **Tab Pengumuman (Broadcast) di `/admin`** — `AnnouncementsPanel` mengirim pengumuman ke
+   `public.announcements` dan menampilkan riwayat dengan status aktif/nonaktif serta hapus dua
+   langkah. Tab admin kini: Pengguna, Rute Favorit, Pengumuman.
+3. **Helper `src/lib/announcements.ts`** — normalisasi baris (alias `message`/`body`,
+   `is_active`/`active`/`published`, `created_by`/`author_id`/`user_id`), format tanggal
+   `id-ID`, dan `describeAnnouncementError()` yang menerjemahkan error PostgREST menjadi
+   instruksi GRANT/RLS.
+4. **Catatan operasional RLS Supabase** — `announcements` butuh kolom `message` +
+   `created_by`, GRANT tulis untuk `authenticated`, dan policy Owner; RPC `admin_*`
+   diprovisi manual. SQL rujukan ada di `DOCUMENTATION.md` bagian 5.2.
+5. **Sinkronisasi dengan `strava-3d-app`** — `/tutorial` adalah target `TUTORIAL_URL` yang
+   dibuka dari `AthleteProfileSheet` (Custom Tab di native); pengumuman panel dibaca lonceng
+   notifikasi aplikasi (baris aktif, urut terbaru, limit 20).
+
+Audit 30 November 2026 hanya mengubah dokumentasi (`README.md`, `AGENTS.md`,
+`docs/DOCUMENTATION.md`, `docs/MEMORY.md`). Tidak ada perubahan di `src/` atau `package.json`.
+
+---
+
+## Fakta tahan lama
+
+### Stack & versi
+
+- Next.js `^16.4.6` (App Router), React `^19.3.1`, TypeScript `^5.7.3`, Tailwind `^3.4.17`,
+  `@supabase/supabase-js` `^2.119.2`, `lucide-react` `^0.468.0`, Node `>= 20.9.0`.
+- Tidak ada test runner. Script hanya `dev`, `build`, `start`, `lint`.
+- Deploy Vercel: `https://allmova.vercel.app`; `metadataBase` di `src/app/layout.tsx`.
+- `next.config.mjs` memasang security headers untuk semua path dan **tidak** memasang CSP
+  (agar Supabase/Google OAuth/APK tidak terblokir). `images.unoptimized: true`.
+
+### Peta file penting
+
+| Path | Isi |
+| --- | --- |
+| `src/config/site.ts` | `appVersion v1.2.0`, `supportEmail`, WhatsApp admin, `trialDays 14`, harga 25k/240k |
+| `src/config/supabase.ts` | URL/anon key + fallback, `isSupabaseConfigured`, `getSupabaseClient()` |
+| `src/app/tutorial/page.tsx` | Halaman panduan + metadata + CTA bantuan |
+| `src/components/tutorial/tutorialSections.tsx` | 6 topik panduan (sumber konten) |
+| `src/components/tutorial/TutorialAccordion.tsx` | Accordion (`openId`, `inert`, grid-rows) |
+| `src/components/admin/AdminPanel.tsx` | Sesi, login, gerbang Owner, pemanggilan RPC user |
+| `src/components/admin/AdminDashboard.tsx` | Tab Pengguna/Rute/Pengumuman, tabel & kartu |
+| `src/components/admin/AnnouncementsPanel.tsx` | Form broadcast + riwayat + hapus |
+| `src/lib/announcements.ts` | Normalizer + format + pesan error pengumuman |
+| `src/lib/admin.ts` | Normalizer user, `getUserStatus`, `countUsers`, `filterUsers`, error RPC |
+| `src/lib/curatedRoutes.ts` | Tipe rute, `parseGpx`, `MAX_STORED_POINTS = 400`, polyline |
+| `scripts/security/verify-supabase-rls.mjs` | Audit RLS profiles + RPC admin + Storage |
+
+### Kontrak Supabase
+
+- `/admin` hanya untuk `public.profiles.is_owner = true`.
+- RPC: `admin_list_users`, `admin_update_subscription`, `admin_reset_device_session`,
+  `admin_list_curated_routes`, `admin_upsert_curated_route`, `admin_delete_curated_route`.
+- Panel pengumuman memakai akses tabel langsung (bukan RPC): select/insert/delete
+  `public.announcements` dengan kolom `id, title, message, is_active, created_by, created_at`.
+- Relasi `announcements.created_by → auth.users(id)`.
+
+---
+
+## Jebakan yang sudah terbukti
+
+1. **Selisih skema `body` vs `message`.** Migrasi aplikasi
+   `strava-3d-app/supabase/migrations/20261128010000_announcements.sql` membuat kolom `body`
+   dan **tidak** membuat `message`/`created_by`. Panel `/admin` menulis dan memilih `message`
+   + `created_by`, jadi tanpa `alter table ... add column` tab Pengumuman gagal. Aplikasi
+   membaca `body` lebih dulu lalu fallback ke `message`, sehingga keduanya boleh ada.
+2. **Migrasi aplikasi mencabut hak tulis.** Baris
+   `revoke insert, update, delete on public.announcements from anon, authenticated` membuat
+   panel mendapat "permission denied" sampai GRANT dan policy Owner ditambahkan. Urutan
+   eksekusi SQL penting.
+3. **RPC admin tidak ada di folder migrasi.** `admin_list_users` dan kawan-kawan diprovisi
+   manual di SQL Editor Supabase; repo aplikasi hanya memuat migrasi tabel/fungsi lain. Jangan
+   mengasumsikan `supabase db push` membuat panel berfungsi.
+4. **Policy baca hanya `is_active = true`.** Tanpa policy Owner tambahan, panel tidak bisa
+   melihat pengumuman nonaktif. Panel sendiri selalu menulis `is_active: true`.
+5. **Audit RLS belum mencakup pengumuman.** `verify-supabase-rls.mjs` memprobe `profiles`,
+   RPC `admin_*`, dan Storage (budget ~16 request, non-destruktif). Verifikasi tabel
+   `announcements` masih manual.
+6. **Aplikasi menelan tabel yang belum ada.** `fetchAnnouncements()` mengembalikan daftar
+   kosong untuk `42P01`/`PGRST205`, jadi lonceng terlihat kosong tanpa error saat migrasi
+   belum dijalankan.
+7. **`AGENTS.md` punya blok auto-generated.** Blok `BEGIN:nextjs-agent-rules` ditulis ulang
+   oleh `next dev`; jangan menghapusnya dari diff. Isi repo-spesifik ditambahkan **setelah**
+   blok tersebut.
+8. **`README.md` lama sudah tidak akurat.** Klaim "tidak perlu environment variable" dan
+   daftar halaman yang hanya landing sudah diperbarui: `/admin` memakai Supabase dan ada
+   `/tutorial` + `/privacy`.
+9. **Workspace memory bukan memori repo ini.** `.openhands/memory/MEMORY.md` di workspace
+   berisi catatan `strava-3d-app`; dokumen ini (`docs/MEMORY.md`) adalah memori khusus
+   `allmova-landing`.
+10. **`next dev` dan `next build` tidak bisa berjalan bersamaan** di folder `.next` yang sama;
+    hentikan dev server sebelum build.
+
+---
+
+## Perintah verifikasi
+
+```bash
+npx tsc --noEmit
+npm run build
+npm run lint
+git status --short
+```
+
+Untuk tugas dokumentasi, hasil `git status` harus hanya berisi file `.md`. Audit keamanan
+lokal (opsional, butuh kredensial Supabase):
+
+```bash
+node scripts/security/verify-supabase-rls.mjs
+node scripts/security/check-security-headers.mjs
+```
+
+---
+
+## Langkah berikutnya (belum dikerjakan)
+
+- Tambahkan probe `public.announcements` (select anon hanya baris aktif, insert/delete anon
+  harus ditolak) ke `scripts/security/verify-supabase-rls.mjs`.
+- Selaraskan migrasi aplikasi agar membuat `message` dan `created_by`, atau tambahkan migrasi
+  baru di `strava-3d-app` supaya provisioning tidak manual.
+- Pertimbangkan halaman `/admin` tanpa fallback anon key hardcoded, murni dari env Vercel.
