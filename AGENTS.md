@@ -22,17 +22,18 @@ npm install
 npm run dev        # next dev
 npm run build      # next build
 npm run lint       # eslint .
+npm test           # node scripts/resolve-map-link.test.mjs
 npx tsc --noEmit   # typecheck
 ```
 
-Tidak ada test runner di repo ini; verifikasi = `npx tsc --noEmit` + `npm run build` +
-`npm run lint`. CI juga menjalankan Gitleaks, Semgrep, `npm audit`, ZAP (manual), dan audit
-RLS Supabase (`scripts/security/verify-supabase-rls.mjs`).
+Verifikasi = `npx tsc --noEmit` + `npm run build` + `npm run lint` + `npm test` (test Node
+murni untuk parser link pendek Google Maps). CI juga menjalankan Gitleaks, Semgrep,
+`npm audit`, ZAP (manual), dan audit RLS Supabase (`scripts/security/verify-supabase-rls.mjs`).
 
 ## Struktur
 
 ```
-src/app/                 /, /tutorial, /admin, /privacy, layout, globals.css
+src/app/                 /, /tutorial, /admin, /privacy, api/resolve-map-link, layout, globals.css
 src/components/          landing (Hero, Features, Screenshots, Pricing, InstallGuide, Footer, Navbar)
 src/components/tutorial/ tutorialSections.tsx (6 topik) + TutorialAccordion.tsx
 src/components/admin/    AdminPanel → AdminLogin | AdminDashboard (tabs) → modals/panels
@@ -41,7 +42,9 @@ src/config/supabase.ts   URL/anon key + getSupabaseClient()
 src/lib/admin.ts         normalisasi user, status tier, filter, format, error RPC
 src/lib/announcements.ts normalisasi pengumuman, format waktu, pesan error GRANT/RLS
 src/lib/curatedRoutes.ts tipe rute, parse GPX, polyline preview
+src/lib/mapLink.ts       validasi host + parse koordinat/label link pendek Google Maps
 src/lib/screenshots.ts   slot screenshot + cache-busting
+scripts/resolve-map-link.test.mjs  test parser link pendek Google Maps
 scripts/security/        audit SAST/DAST/RLS + build-summary
 docs/                    DOCUMENTATION.md (acuan lengkap), MEMORY.md (catatan kerja)
 ```
@@ -80,10 +83,20 @@ docs/                    DOCUMENTATION.md (acuan lengkap), MEMORY.md (catatan ke
 - Perubahan skema harus dicatat di kedua repo (migrasi di `strava-3d-app/supabase/migrations`
   atau SQL manual Supabase) dan di `docs/MEMORY.md` repo ini.
 
-## Memori terakhir (2026-11-30)
+## API `/api/resolve-map-link`
 
-Audit kode `main` + penyelarasan dokumentasi. Kondisi terbaru: halaman `/tutorial` (accordion
-6 topik + CTA bantuan), tab **Pengumuman** di `/admin` dengan helper
-`src/lib/announcements.ts`, dan catatan operasional RLS/GRANT `public.announcements`.
-Detail lengkap, termasuk selisih skema `body` vs `message` dan RPC admin yang diprovisi
-manual, ada di `docs/MEMORY.md`.
+Endpoint CORS untuk aplikasi mobile me-resolve link pendek Google Maps tanpa WebView:
+`GET /api/resolve-map-link?url=<encodedUrl>` + `OPTIONS`. Anti-SSRF: hanya host resmi
+`maps.app.goo.gl` dan `goo.gl/maps`, maksimal 5 hop redirect, timeout 5 detik per request,
+dan host privat ditolak. Respons `{ ok, resolvedUrl, lat, lng, label }`; error validasi 400,
+koordinat tidak ditemukan 422. Parser murni ada di `src/lib/mapLink.ts` dan diuji lewat
+`npm test`; jaga kontrak ini tetap stabil untuk aplikasi.
+
+## Memori terakhir (2026-12-10)
+
+Endpoint `/api/resolve-map-link` ditambahkan untuk aplikasi `strava-3d-app` (link pendek
+`maps.app.goo.gl`/`goo.gl/maps`, ekstraksi `!3d!4d`, `/@lat,lng`, query, `/maps/search/`,
+label `/maps/place/`). Kondisi lain: halaman `/tutorial` (accordion 6 topik + CTA bantuan),
+tab **Pengumuman** di `/admin` dengan helper `src/lib/announcements.ts`, dan catatan
+operasional RLS/GRANT `public.announcements`. Detail lengkap, termasuk selisih skema `body`
+vs `message` dan RPC admin yang diprovisi manual, ada di `docs/MEMORY.md`.
