@@ -40,6 +40,30 @@ Pekerjaan terakhir yang tercatat di repo ini:
    `/maps/preview/place`. Default world view Google (`37.0625,-95.677068`) dan `0,0`
    diabaikan; label fallback `og:title` tanpa `" - Google Maps"`.
 
+### Perbaikan 10 Desember 2026 — koordinat datacenter Vercel
+
+Link `https://maps.app.goo.gl/YF3JbNvYWFHYELjq7` sempat menghasilkan
+`39.0267994, -77.844326` (Virginia, lokasi server Vercel) alih-alih Savia Hotel Ciater
+(`-6.7398216, 107.6542424`). Penyebab: (1) parser meta hanya membaca `og:image` yang
+`property`-nya mendahului `content`, (2) fallback JSON mengambil pasangan `[null,null,lat,lng]`
+pertama, yaitu viewport dari IP server.
+
+Perbaikan di `src/lib/mapLink.ts` + route:
+
+- Meta `<meta>` dipindai per tag (`META_TAG_PATTERN`), jadi urutan `content`/`property`/`name`/
+  `itemprop` tidak berpengaruh; entitas (`&amp;`) dan escape JSON (`\u003d`, `\u0026`, `\u002f`)
+  didekode sebelum `center=`/`markers=` dibaca.
+- Viewport di awal `APP_INITIALIZATION_STATE` (`[proj, lng, lat]`) dibaca sebagai
+  `findViewportCoordinates()` dan pasangan koordinat yang sama (toleransi `1e-4`) dibuang dari
+  static map, `!3d!4d`/`/@`, dan array JSON. Pasangan yang berdampingan dengan place id
+  `0x...:0x...` diprioritaskan; bila tidak ada, dipakai pasangan valid pertama.
+- Route menambahkan `hl=id&gl=id` pada fetch HTML `resolvedUrl` bila belum ada. Bila HTML tidak
+  menyisakan koordinat, alur tetap jatuh ke payload `/maps/preview/place`.
+- Test baru: `content` sebelum `property`, atribut multi-baris, viewport Vercel diabaikan,
+  halaman yang hanya berisi viewport mengembalikan `null`, dan payload JSON dengan viewport di
+  depan tetap memilih pasangan pin. Verifikasi live endpoint mengembalikan
+  `lat -6.7398216, lng 107.6542424`.
+
 Audit 30 November 2026 hanya mengubah dokumentasi (`README.md`, `AGENTS.md`,
 `docs/DOCUMENTATION.md`, `docs/MEMORY.md`). Perubahan 10 Desember 2026 menambah route API,
 `src/lib/mapLink.ts`, test, dan `npm test`.

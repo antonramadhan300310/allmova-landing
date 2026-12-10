@@ -8,6 +8,10 @@
  * - `!3d!4d` pin, `/@lat,lng` camera and `?q/ll/destination/query` parsing,
  * - coordinate range rejection,
  * - `/maps/place/<name>/` labels,
+ * - static-map meta tags regardless of attribute order (`content` before
+ *   `property="og:image"`), including entity/percent-encoded coordinates,
+ * - ignoring the IP-derived viewport pair at the top of
+ *   `APP_INITIALIZATION_STATE` (Vercel datacenter location),
  * - private-address rejection on redirect hops.
  *
  * Only the real source module is exercised; nothing is mocked.
@@ -346,6 +350,71 @@ try {
     });
     assert.equal(extractMapCoordinatesFromJson("[null,null,0,0]"), null);
     assert.equal(extractMapCoordinatesFromJson(""), null);
+  });
+
+  await check("og:image with content before property is parsed", () => {
+    const html =
+      '<meta content="https://maps.google.com/maps/api/staticmap?center=-6.7399%2C107.6535&amp;zoom=15&amp;size=600x300" property="og:image">';
+    assert.deepEqual(extractMapCoordinatesFromHtml(html), {
+      lat: -6.7399,
+      lng: 107.6535,
+    });
+  });
+
+  await check("og:image attributes split across lines are parsed", () => {
+    const html =
+      '<meta\n  content="https://maps.google.com/maps/api/staticmap?center=-6.7399,107.6535&zoom=16"\n  property="og:image"\n>';
+    assert.deepEqual(extractMapCoordinatesFromHtml(html), {
+      lat: -6.7399,
+      lng: 107.6535,
+    });
+  });
+
+  await check("Vercel datacenter viewport coordinates are ignored", () => {
+    const html = [
+      "<html><head>",
+      '<meta content="https://maps.google.com/maps/api/staticmap?center=39.0267994%2C-77.844326&amp;zoom=15&amp;size=900x900" property="og:image">',
+      "</head><body><script>",
+      "window.APP_INITIALIZATION_STATE=[[[3252884.2,-77.844326,39.0267994],[0,0,0],[1024,768],13.1],",
+      "[[null,null,39.0267994,-77.844326]]];",
+      "</script><script>",
+      'window.data=[[null,null,-6.7398216,107.6542424],"0x2e691f0177a5f129:0xa260f3b9bbb492e3","Savia Hotel & Resort Ciater"];',
+      "</script></body></html>",
+    ].join("");
+    assert.deepEqual(extractMapCoordinatesFromHtml(html), {
+      lat: -6.7398216,
+      lng: 107.6542424,
+    });
+  });
+
+  await check("page with only the server viewport yields no coordinates", () => {
+    const html = [
+      "<script>",
+      "window.APP_INITIALIZATION_STATE=[[[3252884.2,-77.844326,39.0267994],[0,0,0],[1024,768],13.1]];",
+      "</script>",
+      "<script>window.data=[[null,null,39.0267994,-77.844326]];</script>",
+    ].join("");
+    assert.equal(extractMapCoordinatesFromHtml(html), null);
+  });
+
+  await check("without a place id the last JSON pair wins over the viewport", () => {
+    const html =
+      "<script>window.data=[[null,null,39.0267994,-77.844326],[null,null,-6.7398216,107.6542424]];</script>";
+    assert.deepEqual(extractMapCoordinatesFromHtml(html), {
+      lat: -6.7398216,
+      lng: 107.6542424,
+    });
+  });
+
+  await check("JSON payload ignores a leading server viewport pair", () => {
+    const json =
+      ')]}\'\n[null,null,null,null,[[1,2,3],[0,0,0],[1024,768],13.1],' +
+      "[null,null,39.0267994,-77.844326]," +
+      '"Savia Hotel & Resort Ciater",null,[null,null,-6.7398216,107.6542424],"0x2e691f0177a5f129:0xa260f3b9bbb492e3"';
+    assert.deepEqual(extractMapCoordinatesFromJson(json), {
+      lat: -6.7398216,
+      lng: 107.6542424,
+    });
   });
 
   await check("preview/place URL is found in the destination HTML", () => {

@@ -146,10 +146,25 @@ async function fetchGoogleText(
 
 function fetchDestinationHtml(url: string): Promise<string | null> {
   return fetchGoogleText(
-    url,
+    withIndonesianLocale(url),
     "text/html,application/xhtml+xml",
     "html",
   );
+}
+
+/**
+ * Asks Google for the Indonesian locale so the rendered page keeps local place
+ * context instead of the datacenter region of the server making the request.
+ */
+function withIndonesianLocale(input: string): string {
+  try {
+    const url = new URL(input);
+    if (!url.searchParams.has("hl")) url.searchParams.set("hl", "id");
+    if (!url.searchParams.has("gl")) url.searchParams.set("gl", "id");
+    return url.toString();
+  } catch {
+    return input;
+  }
 }
 
 /**
