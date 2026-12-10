@@ -92,6 +92,14 @@ dan host privat ditolak. Respons `{ ok, resolvedUrl, lat, lng, label }`; error v
 koordinat tidak ditemukan 422. Parser murni ada di `src/lib/mapLink.ts` dan diuji lewat
 `npm test`; jaga kontrak ini tetap stabil untuk aplikasi.
 
+Link pendek modern sering mendarat di URL tanpa `!3d!4d`/`/@lat,lng` (hanya place id
+`!1s0x...`). Route memakai cookie `CONSENT` + `Accept-Language: id-ID` agar tidak dialihkan ke
+`consent.google.com` (dan memakai `?continue=` bila tetap terjadi), lalu membaca HTML tujuan
+(UA desktop) dengan urutan: static map `og:image`/`itemprop="image"` (`center=`/`markers=`),
+`!3d!4d`/`/@`, `[null,null,lat,lng]`, dan terakhir payload `/maps/preview/place` yang
+ditautkan halaman. Viewport default Google (`37.0625,-95.677068`, zoom ≤ 4) dan `0,0`
+diabaikan; label fallback dari `og:title` tanpa akhiran `" - Google Maps"`.
+
 ## Memori terakhir (2026-12-10)
 
 Endpoint `/api/resolve-map-link` ditambahkan untuk aplikasi `strava-3d-app` (link pendek
