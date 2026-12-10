@@ -23,16 +23,27 @@ const MAPS_GOOGLE_HOST_PATTERN =
 const STATIC_MAP_CENTER_PATTERN =
   /center=(-?\d+(?:\.\d+)?)(?:%2C|,)(-?\d+(?:\.\d+)?)/i;
 const STATIC_MAP_MARKERS_PATTERN =
-  /markers=[^"'&]*?(-?\d+(?:\.\d+)?)(?:%2C|,)(-?\d+(?:\.\d+)?)/i;
-const JSON_COORDINATE_ARRAY_PATTERN =
-  /\[null,null,(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)\]/g;
+  /markers=[^"'&\\]*?(-?\d+(?:\.\d+)?)(?:%2C|,)(-?\d+(?:\.\d+)?)/i;
 const STATIC_MAP_ZOOM_PATTERN = /zoom=(\d+)/i;
+const STATIC_MAP_SOURCE_PATTERN = /staticmap[^\s"'<>\\]*/gi;
+const JSON_COORDINATE_ARRAY_PATTERN =
+  /\[null\s*,\s*null\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\]/g;
+const META_TAG_PATTERN = /<meta\b[^>]*>/gi;
+const META_CONTENT_PATTERN = /content\s*=\s*(["'])([\s\S]*?)\1/i;
+const IMAGE_META_PATTERN =
+  /(?:property|name)\s*=\s*["']og:image["']|itemprop\s*=\s*["']image["']/i;
+// `0x...:0x...` is Google's place id; the pin coordinate is written next to it.
+const PLACE_ID_PATTERN = /0x[0-9a-f]+:0x[0-9a-f]+/i;
+// `APP_INITIALIZATION_STATE` opens with the map viewport `[projection, lng, lat]`,
+// which Google derives from the requester's IP (Vercel's datacenter region).
+const VIEWPORT_STATE_PATTERN =
+  /APP_INITIALIZATION_STATE\s*=\s*\[\[\[\s*-?[\d.]+(?:[eE][+-]?\d+)?\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\]/;
 const PREVIEW_PLACE_LINK_PATTERN =
   /<link[^>]+href=["'](\/maps\/preview\/place\?[^"']+)["']/i;
 const PREVIEW_PLACE_QUERY_PATTERN = /["'](\/maps\/preview\/place\?[^"'\\\s<>]+)["']/;
 // Google's default "whole world" viewport, used when a page has no place data.
 const GOOGLE_WORLD_VIEW = { lat: 37.0625, lng: -95.677068 };
-const MAX_HTML_SCAN_LENGTH = 2_000_000;
+const VIEWPORT_MATCH_TOLERANCE = 0.0001;
 
 export function isValidLatitude(value: number): boolean {
   return Number.isFinite(value) && value >= -90 && value <= 90;
@@ -179,21 +190,28 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function readMetaContent(tag: string): string | null {
+  const value = tag.match(META_CONTENT_PATTERN)?.[2]?.trim();
+  return value ? value : null;
+}
+
 /** Reads the `content` attribute of a `<meta>` tag, whatever the order. */
 function findMetaContent(
   html: string,
   attribute: string,
   value: string,
 ): string | null {
-  const tagPattern = new RegExp(
-    `<meta[^>]+${attribute}\\s*=\\s*["']${escapeRegExp(value)}["'][^>]*>`,
+  const attributePattern = new RegExp(
+    `${attribute}\\s*=\\s*["']${escapeRegExp(value)}["']`,
     "i",
   );
-  const tag = html.match(tagPattern)?.[0];
-  if (!tag) return null;
 
-  const content = tag.match(/content\s*=\s*["']([^"']*)["']/i)?.[1];
-  return content && content.trim() !== "" ? content.trim() : null;
+  for (const tag of html.match(META_TAG_PATTERN) ?? []) {
+    if (!attributePattern.test(tag)) continue;
+    const content = readMetaContent(tag);
+    if (content) return content;
+  }
+  return null;
 }
 
 function decodeHtmlEntities(value: string): string {
@@ -207,6 +225,15 @@ function decodeHtmlEntities(value: string): string {
     .replace(/&amp;/gi, "&");
 }
 
+/** Undoes the JSON/HTML escaping Google applies to URLs inside scripts. */
+function decodeEscapedUrl(value: string): string {
+  return decodeHtmlEntities(value)
+    .replace(/\\u0026/gi, "&")
+    .replace(/\\u003d/gi, "=")
+    .replace(/\\u002f/gi, "/")
+    .replace(/\\\//g, "/");
+}
+
 function isUsableLatLng(lat: number, lng: number): boolean {
   return (
     isValidLatLng(lat, lng) &&
@@ -218,31 +245,126 @@ function isUsableLatLng(lat: number, lng: number): boolean {
   );
 }
 
-function coordinatesFromStaticMap(value: string): MapLinkCoordinates | null {
-  const zoom = Number(value.match(STATIC_MAP_ZOOM_PATTERN)?.[1] ?? NaN);
-  const center = value.match(STATIC_MAP_CENTER_PATTERN);
+function isSamePoint(
+  a: MapLinkCoordinates,
+  b: MapLinkCoordinates,
+  tolerance = VIEWPORT_MATCH_TOLERANCE,
+): boolean {
+  return (
+    Math.abs(a.lat - b.lat) < tolerance && Math.abs(a.lng - b.lng) < tolerance
+  );
+}
+
+/**
+ * The viewport Google derives from the requester's IP (Vercel runs in
+ * Virginia, so it is `39.02,-77.84`), never the shared place.
+ */
+function findViewportCoordinates(html: string): MapLinkCoordinates | null {
+  const match = html.match(VIEWPORT_STATE_PATTERN);
+  if (!match) return null;
+
+  const lng = Number(match[1]);
+  const lat = Number(match[2]);
+  return isValidLatLng(lat, lng) ? { lat, lng } : null;
+}
+
+/**
+ * Every static-map URL in the page: the `og:image`/`itemprop="image"` meta tag
+ * (attribute order is irrelevant) plus the raw URLs embedded in scripts.
+ */
+function staticMapSources(html: string): string[] {
+  const sources: string[] = [];
+
+  for (const tag of html.match(META_TAG_PATTERN) ?? []) {
+    if (!IMAGE_META_PATTERN.test(tag)) continue;
+    const content = readMetaContent(tag);
+    if (content && /staticmap/i.test(content)) sources.push(content);
+  }
+
+  const decoded = decodeEscapedUrl(html);
+  for (const match of decoded.matchAll(STATIC_MAP_SOURCE_PATTERN)) {
+    sources.push(match[0]);
+  }
+
+  return sources;
+}
+
+function coordinatesFromStaticMap(
+  value: string,
+  viewport: MapLinkCoordinates | null,
+): MapLinkCoordinates | null {
+  const decoded = decodeHtmlEntities(value);
+  const zoom = Number(decoded.match(STATIC_MAP_ZOOM_PATTERN)?.[1] ?? NaN);
+  const center = decoded.match(STATIC_MAP_CENTER_PATTERN);
   if (center && !(Number.isFinite(zoom) && zoom <= 4)) {
     const lat = Number(center[1]);
     const lng = Number(center[2]);
-    if (isUsableLatLng(lat, lng)) return { lat, lng };
+    const coordinates = { lat, lng };
+    if (
+      isUsableLatLng(lat, lng) &&
+      !(viewport && isSamePoint(coordinates, viewport))
+    ) {
+      return coordinates;
+    }
   }
 
-  const markers = value.match(STATIC_MAP_MARKERS_PATTERN);
+  const markers = decoded.match(STATIC_MAP_MARKERS_PATTERN);
   if (markers) {
     const lat = Number(markers[1]);
     const lng = Number(markers[2]);
-    if (isUsableLatLng(lat, lng)) return { lat, lng };
+    const coordinates = { lat, lng };
+    if (
+      isUsableLatLng(lat, lng) &&
+      !(viewport && isSamePoint(coordinates, viewport))
+    ) {
+      return coordinates;
+    }
   }
   return null;
 }
 
-function coordinatesFromJsonArrays(input: string): MapLinkCoordinates | null {
+type CoordinateMatch = MapLinkCoordinates & { start: number; end: number };
+
+function collectJsonCoordinates(
+  input: string,
+  viewport: MapLinkCoordinates | null,
+): CoordinateMatch[] {
+  const matches: CoordinateMatch[] = [];
   for (const match of input.matchAll(JSON_COORDINATE_ARRAY_PATTERN)) {
     const lat = Number(match[1]);
     const lng = Number(match[2]);
-    if (isUsableLatLng(lat, lng)) return { lat, lng };
+    if (!isUsableLatLng(lat, lng)) continue;
+
+    const start = match.index ?? 0;
+    const coordinates = { lat, lng };
+    if (viewport && isSamePoint(coordinates, viewport)) continue;
+
+    matches.push({ ...coordinates, start, end: start + match[0].length });
   }
-  return null;
+  return matches;
+}
+
+function coordinatesFromJsonArrays(
+  input: string,
+  viewport: MapLinkCoordinates | null = null,
+): MapLinkCoordinates | null {
+  const matches = collectJsonCoordinates(input, viewport);
+  if (matches.length === 0) return null;
+
+  // The pin is written next to the place id (`[null,null,lat,lng],"0x...:0x..."`),
+  // the server-derived viewport pair is not.
+  for (const match of matches) {
+    const before = input.slice(Math.max(0, match.start - 80), match.start);
+    const after = input.slice(match.end, match.end + 80);
+    if (PLACE_ID_PATTERN.test(before) || PLACE_ID_PATTERN.test(after)) {
+      return { lat: match.lat, lng: match.lng };
+    }
+  }
+
+  // Without a neighbouring place id, the last pair wins: Google writes the
+  // IP-derived viewport first, so the shared place comes later in the payload.
+  const last = matches[matches.length - 1];
+  return { lat: last.lat, lng: last.lng };
 }
 
 /**
@@ -251,22 +373,20 @@ function coordinatesFromJsonArrays(input: string): MapLinkCoordinates | null {
  * preview, embedded data blob), never in the URL itself.
  *
  * Order: static-map meta tag (`og:image` / `itemprop="image"`), then the
- * `!3d!4d` pin or `/@lat,lng` camera centre, then the JSON data array.
+ * `!3d!4d` pin or `/@lat,lng` camera centre, then the JSON data array placed
+ * next to the place id. Coordinates matching the IP-derived viewport at the
+ * top of `APP_INITIALIZATION_STATE` are ignored so the caller can fall back to
+ * the `/maps/preview/place` payload.
  */
 export function extractMapCoordinatesFromHtml(
   html: string,
 ): MapLinkCoordinates | null {
   if (!html) return null;
 
-  for (const [attribute, value] of [
-    ["property", "og:image"],
-    ["name", "og:image"],
-    ["itemprop", "image"],
-  ]) {
-    const content = findMetaContent(html, attribute, value);
-    if (!content || !/staticmap/i.test(content)) continue;
+  const viewport = findViewportCoordinates(html);
 
-    const coordinates = coordinatesFromStaticMap(content);
+  for (const source of staticMapSources(html)) {
+    const coordinates = coordinatesFromStaticMap(source, viewport);
     if (coordinates) return coordinates;
   }
 
@@ -276,20 +396,12 @@ export function extractMapCoordinatesFromHtml(
 
     const lat = Number(match[1]);
     const lng = Number(match[2]);
-    if (isUsableLatLng(lat, lng)) return { lat, lng };
+    if (!isUsableLatLng(lat, lng)) continue;
+    if (viewport && isSamePoint({ lat, lng }, viewport)) continue;
+    return { lat, lng };
   }
 
-  const fromArrays = coordinatesFromJsonArrays(html);
-  if (fromArrays) return fromArrays;
-
-  const initIndex = html.indexOf("APP_INITIALIZATION_STATE");
-  if (initIndex !== -1) {
-    return coordinatesFromJsonArrays(
-      html.slice(initIndex, initIndex + MAX_HTML_SCAN_LENGTH),
-    );
-  }
-
-  return null;
+  return coordinatesFromJsonArrays(html, viewport);
 }
 
 /** Reads coordinates from Google's `/maps/preview/place` JSON payload. */
