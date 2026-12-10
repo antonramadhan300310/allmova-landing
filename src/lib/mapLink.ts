@@ -16,8 +16,23 @@ const GOOGLE_PLACE_PATTERN = /\/maps\/place\/([^/?#]+)/i;
 const GOOGLE_SEARCH_PATTERN =
   /\/maps\/search\/(-?\d+(?:\.\d+)?)\s*,\s*\+?\s*(-?\d+(?:\.\d+)?)/i;
 const QUERY_COORDINATE_PATTERN = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/;
-const GOOGLE_HOST_PATTERN = /(^|\.)google\.[a-z.]+$/i;
-const MAPS_GOOGLE_HOST_PATTERN = /^maps\.google\.[a-z.]+$/i;
+const GOOGLE_HOST_PATTERN =
+  /^(?:[a-z0-9-]+\.)*google\.[a-z]{2,3}(?:\.[a-z]{2,3})?$/i;
+const MAPS_GOOGLE_HOST_PATTERN =
+  /^maps\.google\.[a-z]{2,3}(?:\.[a-z]{2,3})?$/i;
+const STATIC_MAP_CENTER_PATTERN =
+  /center=(-?\d+(?:\.\d+)?)(?:%2C|,)(-?\d+(?:\.\d+)?)/i;
+const STATIC_MAP_MARKERS_PATTERN =
+  /markers=[^"'&]*?(-?\d+(?:\.\d+)?)(?:%2C|,)(-?\d+(?:\.\d+)?)/i;
+const JSON_COORDINATE_ARRAY_PATTERN =
+  /\[null,null,(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)\]/g;
+const STATIC_MAP_ZOOM_PATTERN = /zoom=(\d+)/i;
+const PREVIEW_PLACE_LINK_PATTERN =
+  /<link[^>]+href=["'](\/maps\/preview\/place\?[^"']+)["']/i;
+const PREVIEW_PLACE_QUERY_PATTERN = /["'](\/maps\/preview\/place\?[^"'\\\s<>]+)["']/;
+// Google's default "whole world" viewport, used when a page has no place data.
+const GOOGLE_WORLD_VIEW = { lat: 37.0625, lng: -95.677068 };
+const MAX_HTML_SCAN_LENGTH = 2_000_000;
 
 export function isValidLatitude(value: number): boolean {
   return Number.isFinite(value) && value >= -90 && value <= 90;
@@ -51,16 +66,23 @@ export function isAllowedMapShortLink(input: string): boolean {
   return host === "goo.gl" && /^\/maps(?:\/|$)/i.test(url.pathname);
 }
 
+/** True when the host belongs to Google (any country TLD). */
+export function isGoogleHostname(input: string): boolean {
+  const url = parseHttpUrl(input);
+  if (!url) return false;
+
+  const host = url.hostname.toLowerCase();
+  return GOOGLE_HOST_PATTERN.test(host) || MAPS_GOOGLE_HOST_PATTERN.test(host);
+}
+
 /** True when the URL is a final Google Maps destination, not a short link. */
 export function isGoogleMapsDestination(input: string): boolean {
   const url = parseHttpUrl(input);
   if (!url) return false;
 
   const host = url.hostname.toLowerCase();
-  const isGoogleHost =
-    GOOGLE_HOST_PATTERN.test(host) || MAPS_GOOGLE_HOST_PATTERN.test(host);
   return (
-    isGoogleHost &&
+    isGoogleHostname(input) &&
     (url.pathname.startsWith("/maps") || host.startsWith("maps.google."))
   );
 }
@@ -151,6 +173,179 @@ export function extractMapPlaceLabel(input: string): string | null {
 
   const name = safeDecode(match[1]).trim();
   return name ? `${name} (Google Maps)` : null;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Reads the `content` attribute of a `<meta>` tag, whatever the order. */
+function findMetaContent(
+  html: string,
+  attribute: string,
+  value: string,
+): string | null {
+  const tagPattern = new RegExp(
+    `<meta[^>]+${attribute}\\s*=\\s*["']${escapeRegExp(value)}["'][^>]*>`,
+    "i",
+  );
+  const tag = html.match(tagPattern)?.[0];
+  if (!tag) return null;
+
+  const content = tag.match(/content\s*=\s*["']([^"']*)["']/i)?.[1];
+  return content && content.trim() !== "" ? content.trim() : null;
+}
+
+function decodeHtmlEntities(value: string): string {
+  return value
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&");
+}
+
+function isUsableLatLng(lat: number, lng: number): boolean {
+  return (
+    isValidLatLng(lat, lng) &&
+    !(lat === 0 && lng === 0) &&
+    !(
+      Math.abs(lat - GOOGLE_WORLD_VIEW.lat) < 0.0001 &&
+      Math.abs(lng - GOOGLE_WORLD_VIEW.lng) < 0.0001
+    )
+  );
+}
+
+function coordinatesFromStaticMap(value: string): MapLinkCoordinates | null {
+  const zoom = Number(value.match(STATIC_MAP_ZOOM_PATTERN)?.[1] ?? NaN);
+  const center = value.match(STATIC_MAP_CENTER_PATTERN);
+  if (center && !(Number.isFinite(zoom) && zoom <= 4)) {
+    const lat = Number(center[1]);
+    const lng = Number(center[2]);
+    if (isUsableLatLng(lat, lng)) return { lat, lng };
+  }
+
+  const markers = value.match(STATIC_MAP_MARKERS_PATTERN);
+  if (markers) {
+    const lat = Number(markers[1]);
+    const lng = Number(markers[2]);
+    if (isUsableLatLng(lat, lng)) return { lat, lng };
+  }
+  return null;
+}
+
+function coordinatesFromJsonArrays(input: string): MapLinkCoordinates | null {
+  for (const match of input.matchAll(JSON_COORDINATE_ARRAY_PATTERN)) {
+    const lat = Number(match[1]);
+    const lng = Number(match[2]);
+    if (isUsableLatLng(lat, lng)) return { lat, lng };
+  }
+  return null;
+}
+
+/**
+ * Extracts coordinates from the HTML of a Google Maps destination page. Many
+ * modern share links carry the pin only in the rendered page (static map
+ * preview, embedded data blob), never in the URL itself.
+ *
+ * Order: static-map meta tag (`og:image` / `itemprop="image"`), then the
+ * `!3d!4d` pin or `/@lat,lng` camera centre, then the JSON data array.
+ */
+export function extractMapCoordinatesFromHtml(
+  html: string,
+): MapLinkCoordinates | null {
+  if (!html) return null;
+
+  for (const [attribute, value] of [
+    ["property", "og:image"],
+    ["name", "og:image"],
+    ["itemprop", "image"],
+  ]) {
+    const content = findMetaContent(html, attribute, value);
+    if (!content || !/staticmap/i.test(content)) continue;
+
+    const coordinates = coordinatesFromStaticMap(content);
+    if (coordinates) return coordinates;
+  }
+
+  for (const pattern of [GOOGLE_PIN_PATTERN, GOOGLE_AT_PATTERN]) {
+    const match = html.match(pattern);
+    if (!match) continue;
+
+    const lat = Number(match[1]);
+    const lng = Number(match[2]);
+    if (isUsableLatLng(lat, lng)) return { lat, lng };
+  }
+
+  const fromArrays = coordinatesFromJsonArrays(html);
+  if (fromArrays) return fromArrays;
+
+  const initIndex = html.indexOf("APP_INITIALIZATION_STATE");
+  if (initIndex !== -1) {
+    return coordinatesFromJsonArrays(
+      html.slice(initIndex, initIndex + MAX_HTML_SCAN_LENGTH),
+    );
+  }
+
+  return null;
+}
+
+/** Reads coordinates from Google's `/maps/preview/place` JSON payload. */
+export function extractMapCoordinatesFromJson(
+  input: string,
+): MapLinkCoordinates | null {
+  return input ? coordinatesFromJsonArrays(input) : null;
+}
+
+/**
+ * Finds the relative `/maps/preview/place?...` URL that Google Maps pages
+ * link to; fetching it returns the place data (including its coordinates).
+ */
+export function extractPreviewPlaceUrl(html: string): string | null {
+  if (!html) return null;
+
+  const raw =
+    html.match(PREVIEW_PLACE_LINK_PATTERN)?.[1] ??
+    html.match(PREVIEW_PLACE_QUERY_PATTERN)?.[1];
+  if (!raw) return null;
+
+  try {
+    const url = new URL(raw.replace(/&amp;/g, "&"), "https://www.google.com");
+    return isGoogleHostname(url.toString()) ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Falls back to `<meta property="og:title">` when the URL has no place name. */
+export function extractMapTitleLabel(html: string): string | null {
+  const content =
+    findMetaContent(html, "property", "og:title") ??
+    findMetaContent(html, "name", "og:title");
+  if (!content) return null;
+
+  const name = decodeHtmlEntities(content)
+    .replace(/\s*[-–|]\s*Google Maps\s*$/i, "")
+    .trim();
+  if (!name || /^google maps( platform)?$/i.test(name)) return null;
+  return name;
+}
+
+/**
+ * Consent pages keep the original destination in `?continue=`. Returns that
+ * target when it is a valid http(s) URL.
+ */
+export function extractContinueTarget(input: string): string | null {
+  const url = parseHttpUrl(input);
+  if (!url) return null;
+
+  const value = url.searchParams.get("continue");
+  if (!value) return null;
+
+  const target = parseHttpUrl(value);
+  return target ? target.toString() : null;
 }
 
 /** Shared request validation used by the route (400 on anything else). */

@@ -47,10 +47,16 @@ try {
   const {
     validateMapShortLinkInput,
     isAllowedMapShortLink,
+    isGoogleHostname,
     isGoogleMapsDestination,
     isPrivateHostname,
     extractMapCoordinates,
+    extractMapCoordinatesFromHtml,
+    extractMapCoordinatesFromJson,
     extractMapPlaceLabel,
+    extractMapTitleLabel,
+    extractPreviewPlaceUrl,
+    extractContinueTarget,
   } = await import(pathToFileURL(path.join(tempDir, "mapLink.mjs")).href);
 
   await check("non-Google domains are rejected with HTTP 400", () => {
@@ -195,6 +201,168 @@ try {
     }
     assert.equal(isPrivateHostname("maps.google.com"), false);
     assert.equal(isPrivateHostname("8.8.8.8"), false);
+  });
+
+  await check("og:image static map centre is parsed from HTML", () => {
+    const html = [
+      "<html><head>",
+      '<meta property="og:image" content="https://maps.google.com/maps/api/staticmap?center=-6.8915%2C107.6107&zoom=15&size=600x300&markers=color:red%7C-6.8915%2C107.6107">',
+      "</head><body></body></html>",
+    ].join("");
+    assert.deepEqual(extractMapCoordinatesFromHtml(html), {
+      lat: -6.8915,
+      lng: 107.6107,
+    });
+  });
+
+  await check("itemprop=image static map centre is parsed from HTML", () => {
+    const html =
+      '<meta content="https://maps.google.com/maps/api/staticmap?center=-6.2,106.8&amp;zoom=12" itemprop="image">';
+    assert.deepEqual(extractMapCoordinatesFromHtml(html), {
+      lat: -6.2,
+      lng: 106.8,
+    });
+  });
+
+  await check("static map markers are used when center is absent", () => {
+    const html =
+      '<meta property="og:image" content="https://maps.google.com/maps/api/staticmap?size=600x300&markers=color:red%7Clabel:A%7C-7.2575%2C112.7521">';
+    assert.deepEqual(extractMapCoordinatesFromHtml(html), {
+      lat: -7.2575,
+      lng: 112.7521,
+    });
+  });
+
+  await check("HTML !3d!4d and /@lat,lng patterns are parsed", () => {
+    assert.deepEqual(
+      extractMapCoordinatesFromHtml(
+        '<script>var u="/maps/place/X/@-6.2,106.8,15z/data=!4m2!3d-6.8915!4d107.6107";</script>',
+      ),
+      { lat: -6.8915, lng: 107.6107 },
+    );
+    assert.deepEqual(
+      extractMapCoordinatesFromHtml(
+        '<a href="https://www.google.com/maps/@-6.2,106.8,15z">x</a>',
+      ),
+      { lat: -6.2, lng: 106.8 },
+    );
+  });
+
+  await check("[null,null,lat,lng] JSON arrays are parsed from HTML", () => {
+    assert.deepEqual(
+      extractMapCoordinatesFromHtml(
+        "<script>window.data=[[null,null,-6.8915,107.6107]];</script>",
+      ),
+      { lat: -6.8915, lng: 107.6107 },
+    );
+    assert.deepEqual(
+      extractMapCoordinatesFromHtml(
+        "<script>window.APP_INITIALIZATION_STATE=[[[null,null,3.5952,98.6722]]];</script>",
+      ),
+      { lat: 3.5952, lng: 98.6722 },
+    );
+  });
+
+  await check("HTML coordinates outside range or at 0,0 are rejected", () => {
+    for (const html of [
+      "<script>window.data=[[null,null,91,107.6107]];</script>",
+      "<script>window.data=[[null,null,-6.8915,181]];</script>",
+      "<script>window.data=[[null,null,0,0]];</script>",
+      '<meta property="og:image" content="https://maps.google.com/maps/api/staticmap?center=0%2C0">',
+      "<html>no coordinates here</html>",
+      "",
+    ]) {
+      assert.equal(extractMapCoordinatesFromHtml(html), null, html);
+    }
+  });
+
+  await check("og:title becomes a label with the Google Maps suffix removed", () => {
+    assert.equal(
+      extractMapTitleLabel(
+        '<meta property="og:title" content="Dago Bakery Punclut - Google Maps">',
+      ),
+      "Dago Bakery Punclut",
+    );
+    assert.equal(
+      extractMapTitleLabel(
+        '<meta content="Pantai Kuta &amp; Sunset - Google Maps" name="og:title">',
+      ),
+      "Pantai Kuta & Sunset",
+    );
+    assert.equal(extractMapTitleLabel("<html></html>"), null);
+  });
+
+  await check("consent pages expose their ?continue= destination", () => {
+    assert.equal(
+      extractContinueTarget(
+        "https://consent.google.com/m?continue=https%3A%2F%2Fwww.google.com%2Fmaps%2Fplace%2FX%2F%40-6.2%2C106.8%2C15z&gl=ID",
+      ),
+      "https://www.google.com/maps/place/X/@-6.2,106.8,15z",
+    );
+    assert.equal(
+      extractContinueTarget("https://www.google.com/maps/place/X"),
+      null,
+    );
+    assert.equal(
+      extractContinueTarget(
+        "https://consent.google.com/m?continue=javascript%3Aalert(1)",
+      ),
+      null,
+    );
+  });
+
+  await check("spoofed Google hosts are not treated as Google", () => {
+    assert.equal(isGoogleHostname("https://www.google.com/maps"), true);
+    assert.equal(isGoogleHostname("https://maps.google.co.id"), true);
+    assert.equal(isGoogleHostname("https://google.com.evil.com/maps"), false);
+    assert.equal(
+      isGoogleMapsDestination("https://google.com.evil.com/maps/place/X"),
+      false,
+    );
+  });
+
+  await check("Google's default world-view static map is not a pin", () => {
+    assert.equal(
+      extractMapCoordinatesFromHtml(
+        '<meta property="og:image" content="https://maps.google.com/maps/api/staticmap?center=37.0625%2C-95.677068&amp;zoom=4&amp;size=900x900">',
+      ),
+      null,
+    );
+    assert.equal(
+      extractMapCoordinatesFromHtml(
+        '<meta property="og:image" content="https://maps.google.com/maps/api/staticmap?center=37.0625%2C-95.677068&amp;zoom=15">',
+      ),
+      null,
+    );
+  });
+
+  await check("preview/place JSON payload yields coordinates", () => {
+    const json =
+      ")]}'\n[null,[],null,null,[[2794.26,11.573195,45.544963],[0,0,0]]," +
+      'null,[null,null,45.544962999999996,11.573195],"0x477f322085032267:0x971009d62c31f087"]';
+    assert.deepEqual(extractMapCoordinatesFromJson(json), {
+      lat: 45.544962999999996,
+      lng: 11.573195,
+    });
+    assert.equal(extractMapCoordinatesFromJson("[null,null,0,0]"), null);
+    assert.equal(extractMapCoordinatesFromJson(""), null);
+  });
+
+  await check("preview/place URL is found in the destination HTML", () => {
+    assert.equal(
+      extractPreviewPlaceUrl(
+        '<link href="/maps/preview/place?authuser=0&amp;hl=id&amp;pb=%211m15%211s0x47">',
+      ),
+      "https://www.google.com/maps/preview/place?authuser=0&hl=id&pb=%211m15%211s0x47",
+    );
+    assert.equal(extractPreviewPlaceUrl("<html></html>"), null);
+  });
+
+  await check("generic og:title does not become a label", () => {
+    assert.equal(
+      extractMapTitleLabel('<meta property="og:title" content="Google Maps">'),
+      null,
+    );
   });
 } finally {
   await rm(tempDir, { recursive: true, force: true });

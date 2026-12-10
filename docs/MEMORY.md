@@ -34,7 +34,11 @@ Pekerjaan terakhir yang tercatat di repo ini:
    ditolak), ekstraksi `!3d!4d` → `/@lat,lng` → query `q/ll/destination/query` →
    `/maps/search/<lat>,+<lng>`, label `/maps/place/<nama>/`. Handler di
    `src/app/api/resolve-map-link/route.ts`, parser murni di `src/lib/mapLink.ts`, test
-   `npm test` (`scripts/resolve-map-link.test.mjs`).
+   `npm test` (`scripts/resolve-map-link.test.mjs`). Link modern tanpa koordinat di URL
+   ditangani cookie `CONSENT` + `Accept-Language: id-ID`, `?continue=` consent, lalu fallback
+   HTML (static map `og:image`, `!3d`/`/@`, `[null,null,lat,lng]`) dan payload
+   `/maps/preview/place`. Default world view Google (`37.0625,-95.677068`) dan `0,0`
+   diabaikan; label fallback `og:title` tanpa `" - Google Maps"`.
 
 Audit 30 November 2026 hanya mengubah dokumentasi (`README.md`, `AGENTS.md`,
 `docs/DOCUMENTATION.md`, `docs/MEMORY.md`). Perubahan 10 Desember 2026 menambah route API,
@@ -68,9 +72,9 @@ Audit 30 November 2026 hanya mengubah dokumentasi (`README.md`, `AGENTS.md`,
 | `src/lib/announcements.ts` | Normalizer + format + pesan error pengumuman |
 | `src/lib/admin.ts` | Normalizer user, `getUserStatus`, `countUsers`, `filterUsers`, error RPC |
 | `src/lib/curatedRoutes.ts` | Tipe rute, `parseGpx`, `MAX_STORED_POINTS = 400`, polyline |
-| `src/app/api/resolve-map-link/route.ts` | Endpoint CORS `GET ?url=` + `OPTIONS` untuk link pendek Google Maps |
-| `src/lib/mapLink.ts` | Validasi host anti-SSRF + ekstraksi koordinat/label (murni, tanpa jaringan) |
-| `scripts/resolve-map-link.test.mjs` | Test parser (`npm test`) untuk validasi 400, `!3d!4d`, `/@`, query, place, search |
+| `src/app/api/resolve-map-link/route.ts` | Endpoint CORS `GET ?url=` + `OPTIONS`, redirect manual + cookie consent, fallback HTML/`preview/place` |
+| `src/lib/mapLink.ts` | Validasi host anti-SSRF + ekstraksi koordinat/label dari URL/HTML/JSON (murni, tanpa jaringan) |
+| `scripts/resolve-map-link.test.mjs` | Test parser (`npm test`) untuk validasi 400, `!3d!4d`, `/@`, query, place, search, HTML, preview JSON |
 | `scripts/security/verify-supabase-rls.mjs` | Audit RLS profiles + RPC admin + Storage |
 
 ### Kontrak Supabase
