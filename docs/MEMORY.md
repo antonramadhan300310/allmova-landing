@@ -3,7 +3,7 @@
 Catatan kerja dan pengetahuan operasional untuk repositori ini. Dokumen ini sengaja dibuat
 ringkas dan faktual; acuan produk lengkap ada di [`DOCUMENTATION.md`](DOCUMENTATION.md).
 
-Terakhir diperbarui: **30 November 2026** (audit kode `main`, commit `6587717`).
+Terakhir diperbarui: **10 Desember 2026** (endpoint `/api/resolve-map-link`).
 
 ---
 
@@ -28,9 +28,17 @@ Pekerjaan terakhir yang tercatat di repo ini:
 5. **Sinkronisasi dengan `strava-3d-app`** — `/tutorial` adalah target `TUTORIAL_URL` yang
    dibuka dari `AthleteProfileSheet` (Custom Tab di native); pengumuman panel dibaca lonceng
    notifikasi aplikasi (baris aktif, urut terbaru, limit 20).
+6. **Endpoint `GET /api/resolve-map-link`** — resolve link pendek Google Maps
+   (`maps.app.goo.gl`, `goo.gl/maps`) dengan CORS `*` agar bisa dipanggil aplikasi mobile
+   tanpa WebView CORS. Anti-SSRF (host resmi saja, maks 5 hop, timeout 5 dtk, host privat
+   ditolak), ekstraksi `!3d!4d` → `/@lat,lng` → query `q/ll/destination/query` →
+   `/maps/search/<lat>,+<lng>`, label `/maps/place/<nama>/`. Handler di
+   `src/app/api/resolve-map-link/route.ts`, parser murni di `src/lib/mapLink.ts`, test
+   `npm test` (`scripts/resolve-map-link.test.mjs`).
 
 Audit 30 November 2026 hanya mengubah dokumentasi (`README.md`, `AGENTS.md`,
-`docs/DOCUMENTATION.md`, `docs/MEMORY.md`). Tidak ada perubahan di `src/` atau `package.json`.
+`docs/DOCUMENTATION.md`, `docs/MEMORY.md`). Perubahan 10 Desember 2026 menambah route API,
+`src/lib/mapLink.ts`, test, dan `npm test`.
 
 ---
 
@@ -60,6 +68,9 @@ Audit 30 November 2026 hanya mengubah dokumentasi (`README.md`, `AGENTS.md`,
 | `src/lib/announcements.ts` | Normalizer + format + pesan error pengumuman |
 | `src/lib/admin.ts` | Normalizer user, `getUserStatus`, `countUsers`, `filterUsers`, error RPC |
 | `src/lib/curatedRoutes.ts` | Tipe rute, `parseGpx`, `MAX_STORED_POINTS = 400`, polyline |
+| `src/app/api/resolve-map-link/route.ts` | Endpoint CORS `GET ?url=` + `OPTIONS` untuk link pendek Google Maps |
+| `src/lib/mapLink.ts` | Validasi host anti-SSRF + ekstraksi koordinat/label (murni, tanpa jaringan) |
+| `scripts/resolve-map-link.test.mjs` | Test parser (`npm test`) untuk validasi 400, `!3d!4d`, `/@`, query, place, search |
 | `scripts/security/verify-supabase-rls.mjs` | Audit RLS profiles + RPC admin + Storage |
 
 ### Kontrak Supabase
@@ -106,6 +117,12 @@ Audit 30 November 2026 hanya mengubah dokumentasi (`README.md`, `AGENTS.md`,
    `allmova-landing`.
 10. **`next dev` dan `next build` tidak bisa berjalan bersamaan** di folder `.next` yang sama;
     hentikan dev server sebelum build.
+11. **Link pendek asli sering mendarat di `/maps/search/<lat>,+<lng>`.** Contoh
+    `maps.app.goo.gl` → `www.google.com.mx/maps/search/19.402177,+-99.170853`; parser wajib
+    menangani pola ini selain `!3d!4d`, `/@lat,lng`, dan query agar tidak 422.
+12. **Mematikan PID `npm start` tidak mematikan `next-server` anak.** Saat uji port, cari
+    `ps -eo pid,cmd | grep next-server` lalu kill PID `next-server`; jika tidak, build lama
+    tetap melayani request dan hasil uji menyesatkan.
 
 ---
 
@@ -115,6 +132,7 @@ Audit 30 November 2026 hanya mengubah dokumentasi (`README.md`, `AGENTS.md`,
 npx tsc --noEmit
 npm run build
 npm run lint
+npm test
 git status --short
 ```
 
