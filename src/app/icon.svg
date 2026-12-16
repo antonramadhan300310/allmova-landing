@@ -1,8 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 30" width="34" height="30">
-  <rect width="34" height="30" fill="#0D1112"/>
-  <g fill="#B9F51E">
-    <path d="M0.5 30 L11.5 0 H17.5 L6.5 30 Z"/>
-    <path d="M9.5 30 L20.5 0 H25.5 L14.5 30 Z"/>
-    <path d="M18 30 L29 0 H34 L23 30 Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="lime" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#D5FF24"/>
+      <stop offset="100%" stop-color="#69D900"/>
+    </linearGradient>
+    <linearGradient id="white" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#D9E0E2"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#0D1112"/>
+  <g transform="translate(21.26 56.96) scale(0.89425)">
+    <path d="M105 290 L230 95 Q240 80 256 80 L285 80 L345 174 L300 174 L258 119 L165 290 Z" fill="url(#lime)"/>
+    <path d="M45 365 C130 260 240 215 440 180 C465 176 480 185 452 198 C280 245 170 290 135 365 Z" fill="url(#lime)"/>
+    <path d="M160 365 L248 270 L285 310 L245 365 Z" fill="url(#white)"/>
+    <path d="M290 240 L390 365 L335 365 L270 280 Z" fill="url(#white)"/>
   </g>
 </svg>

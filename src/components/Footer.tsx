@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Apple, BookOpen, Download, Smartphone } from "lucide-react";
-import { Logo } from "@/components/Logo";
+import { AllmovaLogo } from "@/components/AllmovaLogo";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { getWhatsAppContactUrl, siteConfig } from "@/config/site";
 
@@ -10,8 +10,11 @@ export function Footer() {
       <div className="container-page py-12 md:py-14">
         <div className="flex flex-col gap-10 md:flex-row md:items-start md:justify-between">
           <div className="max-w-sm">
-            <Logo />
-            <p className="mt-4 text-[12.5px] leading-relaxed text-white/40">
+            <AllmovaLogo idPrefix="footer" />
+            <p className="mt-3.5 text-[10.5px] font-bold uppercase tracking-[0.22em] text-lime/80">
+              {siteConfig.tagline}
+            </p>
+            <p className="mt-3 text-[12.5px] leading-relaxed text-white/40">
               Pelacak aktivitas GPS dengan flyover 3D, poster rute, dan analitik
               performa untuk pesepeda, pelari, pejalan, dan pendaki.
             </p>

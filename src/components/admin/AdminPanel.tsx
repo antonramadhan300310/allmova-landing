@@ -11,7 +11,7 @@ import {
   type ToastKind,
   type ToastMessage,
 } from "@/components/admin/Toast";
-import { Logo } from "@/components/Logo";
+import { AllmovaLogo } from "@/components/AllmovaLogo";
 import { getSupabaseClient, isSupabaseConfigured } from "@/config/supabase";
 import {
   describeRpcError,
@@ -254,7 +254,7 @@ export function AdminPanel() {
           className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[520px] overflow-hidden"
         >
           <div className="absolute inset-0 bg-grid-faint bg-[size:64px_64px] opacity-50 [mask-image:radial-gradient(ellipse_at_50%_0%,black,transparent_72%)]" />
-          <div className="absolute -top-40 left-1/2 h-[420px] w-[700px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(185,245,30,0.13),transparent_65%)] blur-3xl" />
+          <div className="absolute -top-40 left-1/2 h-[420px] w-[700px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(213,255,36,0.13),transparent_65%)] blur-3xl" />
         </div>
 
         <AdminLogin
@@ -271,7 +271,7 @@ export function AdminPanel() {
       <div className="flex min-h-screen flex-col">
         <header className="border-b border-hairline">
           <div className="container-page flex h-16 items-center justify-between gap-3">
-            <Logo href="/" size="sm" />
+            <AllmovaLogo href="/" size="sm" idPrefix="admin-panel" />
             <Link
               href="/"
               className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.02] px-3 py-2 text-[12px] font-semibold text-white/70 transition-colors hover:border-white/25 hover:text-white"

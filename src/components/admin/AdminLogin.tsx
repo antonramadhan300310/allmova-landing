@@ -13,7 +13,7 @@ import {
   Mail,
   ShieldCheck,
 } from "lucide-react";
-import { Logo } from "@/components/Logo";
+import { AllmovaLogo } from "@/components/AllmovaLogo";
 import { inputClass, labelClass } from "@/components/admin/styles";
 
 type AdminLoginProps = {
@@ -48,7 +48,7 @@ export function AdminLogin({
     <div className="flex min-h-screen flex-col">
       <header className="border-b border-hairline">
         <div className="container-page flex h-16 items-center justify-between gap-3">
-          <Logo href="/" size="sm" />
+          <AllmovaLogo href="/" size="sm" idPrefix="admin-login" />
           <Link
             href="/"
             className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.02] px-3 py-2 text-[12px] font-semibold text-white/70 transition-colors hover:border-white/25 hover:text-white"

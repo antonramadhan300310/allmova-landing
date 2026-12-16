@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Download, Menu, X } from "lucide-react";
-import { Logo } from "@/components/Logo";
+import { AllmovaLogo } from "@/components/AllmovaLogo";
 import { siteConfig } from "@/config/site";
 
 export function Navbar() {
@@ -35,7 +35,7 @@ export function Navbar() {
         aria-label="Navigasi utama"
         className="container-page flex h-16 items-center justify-between gap-4"
       >
-        <Logo />
+        <AllmovaLogo idPrefix="navbar" />
 
         <div className="hidden items-center gap-1 lg:flex">
           {siteConfig.nav.map((item) => (

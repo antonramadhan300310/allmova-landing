@@ -235,7 +235,7 @@ export function RouteFormModal({
             />
 
             {hasTrack ? (
-              <div className="mt-2.5 overflow-hidden rounded-xl border border-lime/25 bg-[radial-gradient(ellipse_at_center,rgba(185,245,30,0.09),transparent_70%)]">
+              <div className="mt-2.5 overflow-hidden rounded-xl border border-lime/25 bg-[radial-gradient(ellipse_at_center,rgba(213,255,36,0.09),transparent_70%)]">
                 <div className="border-b border-white/[0.06] px-2 py-1">
                   <RouteShapePreview coordinates={coordinates} className="h-32 w-full" />
                 </div>

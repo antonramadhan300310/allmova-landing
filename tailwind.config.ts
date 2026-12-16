@@ -6,11 +6,13 @@ const config: Config = {
     extend: {
       colors: {
         charcoal: "#0D1112",
-        surface: "#141A1C",
+        surface: "#151B1D",
+        olive: "#1E2E16",
         lime: {
           DEFAULT: "#B9F51E",
-          soft: "#D2FF66",
-          deep: "#8FC10B",
+          soft: "#D5FF24",
+          deep: "#69D900",
+          hover: "#A5E012",
         },
       },
       fontFamily: {
@@ -27,10 +29,11 @@ const config: Config = {
         hairline: "rgba(255, 255, 255, 0.08)",
       },
       boxShadow: {
-        glow: "0 0 0 1px rgba(185, 245, 30, 0.35), 0 24px 70px -20px rgba(185, 245, 30, 0.35)",
+        glow: "0 0 0 1px rgba(213, 255, 36, 0.35), 0 24px 70px -20px rgba(213, 255, 36, 0.35)",
         phone: "0 50px 120px -40px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255,255,255,0.08)",
       },
       backgroundImage: {
+        "brand-gradient": "linear-gradient(135deg, #D5FF24 0%, #69D900 100%)",
         "grid-faint":
           "linear-gradient(to right, rgba(255,255,255,0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.045) 1px, transparent 1px)",
       },

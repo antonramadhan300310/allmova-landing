@@ -10,7 +10,7 @@ export function Screenshots({ screenshots }: { screenshots: Screenshot[] }) {
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-0 -z-0 h-[300px] w-[700px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(185,245,30,0.08),transparent_70%)] blur-2xl"
+        className="pointer-events-none absolute left-1/2 top-0 -z-0 h-[300px] w-[700px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(213,255,36,0.08),transparent_70%)] blur-2xl"
       />
       <div className="container-page relative">
         <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">

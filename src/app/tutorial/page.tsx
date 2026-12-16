@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, Download, Mail, Smartphone } from "lucide-react";
 import { Footer } from "@/components/Footer";
-import { Logo } from "@/components/Logo";
+import { AllmovaLogo } from "@/components/AllmovaLogo";
 import { TutorialAccordion } from "@/components/tutorial/TutorialAccordion";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { getWhatsAppContactUrl, siteConfig } from "@/config/site";
@@ -20,6 +20,14 @@ export const metadata: Metadata = {
     title: "Panduan Penggunaan — ALLMOVA",
     description:
       "Langkah praktis memakai ALLMOVA dari HP: rekam aktivitas, rute 3D, GPX, profil atlet, status langganan, dan update OTA.",
+    images: [
+      {
+        url: "/opengraph-image.png",
+        width: 1200,
+        height: 630,
+        alt: "Panduan Penggunaan ALLMOVA — Every Move Matters.",
+      },
+    ],
   },
 };
 
@@ -35,7 +43,7 @@ export default function TutorialPage() {
         className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[480px] overflow-hidden"
       >
         <div className="absolute inset-0 bg-grid-faint bg-[size:64px_64px] opacity-[0.5] [mask-image:radial-gradient(ellipse_at_50%_0%,black,transparent_72%)]" />
-        <div className="absolute -top-40 left-1/2 h-[420px] w-[700px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(185,245,30,0.14),transparent_65%)] blur-3xl" />
+        <div className="absolute -top-40 left-1/2 h-[420px] w-[700px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(213,255,36,0.14),transparent_65%)] blur-3xl" />
       </div>
 
       <header className="sticky top-0 z-50 border-b border-hairline bg-charcoal/85 backdrop-blur-xl">
@@ -47,7 +55,7 @@ export default function TutorialPage() {
             <ArrowLeft className="h-4 w-4 shrink-0" strokeWidth={2.4} />
             <span className="whitespace-nowrap">Kembali ke Beranda</span>
           </Link>
-          <Logo href="/" size="sm" />
+          <AllmovaLogo href="/" size="sm" idPrefix="tutorial" />
         </div>
       </header>
 
