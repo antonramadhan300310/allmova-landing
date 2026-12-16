@@ -18,7 +18,7 @@ import {
   TimerOff,
   Users,
 } from "lucide-react";
-import { Logo, LogoMark } from "@/components/Logo";
+import { AllmovaLogo, AllmovaMark } from "@/components/AllmovaLogo";
 import { AnnouncementsPanel } from "@/components/admin/AnnouncementsPanel";
 import { CuratedRoutesPanel } from "@/components/admin/CuratedRoutesPanel";
 import { ManageUserModal } from "@/components/admin/ManageUserModal";
@@ -199,9 +199,9 @@ export function AdminDashboard({
               aria-label="ALLMOVA — kembali ke beranda"
               className="shrink-0 sm:hidden"
             >
-              <LogoMark className="h-5 w-6" />
+              <AllmovaMark className="h-5 w-auto" idPrefix="admin-mark" />
             </Link>
-            <Logo href="/" size="sm" className="hidden sm:inline-flex" />
+            <AllmovaLogo href="/" size="sm" className="hidden sm:inline-flex" idPrefix="admin-lockup" />
             <span aria-hidden="true" className="hidden h-5 w-px bg-white/10 sm:block" />
             <div className="min-w-0">
               <p className="truncate text-[13px] font-extrabold tracking-[-0.01em] text-white">

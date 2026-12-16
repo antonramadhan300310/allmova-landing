@@ -70,7 +70,7 @@ export function Features() {
             >
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-[radial-gradient(circle_at_center,rgba(185,245,30,0.14),transparent_70%)] opacity-0 transition-opacity duration-500 group-hover:opacity-100"
+                className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-[radial-gradient(circle_at_center,rgba(213,255,36,0.14),transparent_70%)] opacity-0 transition-opacity duration-500 group-hover:opacity-100"
               />
               <div className="flex items-start justify-between gap-4">
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-hairline bg-charcoal/70 text-lime transition-colors group-hover:border-lime/30 group-hover:bg-lime/10">

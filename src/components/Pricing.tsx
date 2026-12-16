@@ -140,7 +140,7 @@ export function Pricing() {
               aria-pressed={billing === "monthly"}
               className={`rounded-full px-4 py-2 text-[12.5px] font-bold transition-all sm:px-5 sm:text-[13px] ${
                 billing === "monthly"
-                  ? "bg-lime text-charcoal shadow-[0_6px_20px_-8px_rgba(185,245,30,0.8)]"
+                  ? "bg-lime text-charcoal shadow-[0_6px_20px_-8px_rgba(213,255,36,0.8)]"
                   : "text-white/55 hover:text-white"
               }`}
             >
@@ -152,7 +152,7 @@ export function Pricing() {
               aria-pressed={billing === "yearly"}
               className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-[12.5px] font-bold transition-all sm:px-5 sm:text-[13px] ${
                 billing === "yearly"
-                  ? "bg-lime text-charcoal shadow-[0_6px_20px_-8px_rgba(185,245,30,0.8)]"
+                  ? "bg-lime text-charcoal shadow-[0_6px_20px_-8px_rgba(213,255,36,0.8)]"
                   : "text-white/55 hover:text-white"
               }`}
             >
@@ -223,10 +223,10 @@ export function Pricing() {
           </article>
 
           {/* Pro */}
-          <article className="relative flex flex-col overflow-hidden rounded-3xl border-2 border-lime bg-[linear-gradient(180deg,rgba(185,245,30,0.10),rgba(20,26,28,0.9)_38%)] p-6 shadow-[0_30px_80px_-40px_rgba(185,245,30,0.45)] sm:p-8">
+          <article className="relative flex flex-col overflow-hidden rounded-3xl border-2 border-lime bg-[linear-gradient(180deg,rgba(213,255,36,0.10),rgba(20,26,28,0.9)_38%)] p-6 shadow-[0_30px_80px_-40px_rgba(213,255,36,0.45)] sm:p-8">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-[radial-gradient(circle_at_center,rgba(185,245,30,0.28),transparent_65%)] blur-2xl"
+              className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-[radial-gradient(circle_at_center,rgba(213,255,36,0.28),transparent_65%)] blur-2xl"
             />
             <div className="relative flex items-center justify-between gap-3">
               <h3 className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-white">

@@ -3,7 +3,7 @@
 Catatan kerja dan pengetahuan operasional untuk repositori ini. Dokumen ini sengaja dibuat
 ringkas dan faktual; acuan produk lengkap ada di [`DOCUMENTATION.md`](DOCUMENTATION.md).
 
-Terakhir diperbarui: **10 Desember 2026** (endpoint `/api/resolve-map-link`).
+Terakhir diperbarui: **16 Desember 2026** (identitas visual & aset brand ALLMOVA).
 
 ---
 
@@ -39,6 +39,32 @@ Pekerjaan terakhir yang tercatat di repo ini:
    HTML (static map `og:image`, `!3d`/`/@`, `[null,null,lat,lng]`) dan payload
    `/maps/preview/place`. Default world view Google (`37.0625,-95.677068`) dan `0,0`
    diabaikan; label fallback `og:title` tanpa `" - Google Maps"`.
+
+### Penyelarasan branding 16 Desember 2026
+
+Seluruh identitas visual disamakan dengan branding baru aplikasi `strava-3d-app`
+(`src/lib/allmovaBrand.ts` di repo aplikasi adalah sumber kebenarannya):
+
+1. **Komponen logo tunggal** — `src/components/AllmovaLogo.tsx` mengekspor `AllmovaMark`
+   (SVG mark "A" dengan gradien `#D5FF24 → #69D900` dan `#FFFFFF → #D9E0E2`) dan
+   `AllmovaLogo` (mark + wordmark `ΛLLMOVA` miring −8°, opsional `href`). `src/components/Logo.tsx`
+   lama dihapus; Navbar, Hero, Footer, `/tutorial`, `/privacy`, dan tiga layar admin memakai
+   komponen ini. Properti `idPrefix` wajib berbeda per instance agar `id` gradien unik.
+2. **Token brand** — `src/lib/allmovaBrand.ts` menyimpan warna, wordmark, tagline, dan path
+   mark. Nilai harus identik dengan repo aplikasi.
+3. **Palet** — `surface` menjadi `#151B1D` (sebelumnya `#141A1C`), `olive #1E2E16`,
+   `lime` tetap `#B9F51E` dengan `lime-soft #D5FF24` (bright) dan `lime-deep #69D900` (deep).
+   Utility baru `bg-brand-gradient` (Tailwind) dan `.text-brand-gradient` (globals.css);
+   `.btn-lime` kini memakai gradien. Semua glow `rgba(185,245,30,…)` diganti `rgba(213,255,36,…)`.
+4. **Tagline** — `siteConfig.tagline = "Every Move Matters."` (padanan Indonesia
+   `taglineId = "Setiap Gerakan Berarti."`), tampil di Hero, Footer, judul halaman, dan OG.
+5. **Favicon & OG** — `src/app/icon.svg` (tile charcoal `rx=112` + mark), `apple-icon.png`
+   (180×180), `opengraph-image.png` (1200×630) + `opengraph-image.alt.txt`. `twitter:image`
+   otomatis mewarisi OG. Halaman `/tutorial` dan `/privacy` mendefinisikan `openGraph`
+   sendiri sehingga harus menyebut `images: [{ url: "/opengraph-image.png", … }]` agar
+   preview sosial tidak kosong.
+6. **Aset raster** dibuat sekali dari SVG brand memakai `sharp` (librsvg) + font
+   Plus Jakarta Sans TTF sementara; tidak ada dependency baru di `package.json`.
 
 ### Perbaikan 10 Desember 2026 — koordinat datacenter Vercel
 
@@ -97,6 +123,9 @@ Audit 30 November 2026 hanya mengubah dokumentasi (`README.md`, `AGENTS.md`,
 | `src/lib/admin.ts` | Normalizer user, `getUserStatus`, `countUsers`, `filterUsers`, error RPC |
 | `src/lib/curatedRoutes.ts` | Tipe rute, `parseGpx`, `MAX_STORED_POINTS = 400`, polyline |
 | `src/app/api/resolve-map-link/route.ts` | Endpoint CORS `GET ?url=` + `OPTIONS`, redirect manual + cookie consent, fallback HTML/`preview/place` |
+| `src/lib/allmovaBrand.ts` | Warna, wordmark, tagline, path mark ALLMOVA (sinkron dengan repo aplikasi) |
+| `src/components/AllmovaLogo.tsx` | `AllmovaMark` + `AllmovaLogo` (mark gradien, wordmark, `idPrefix`) |
+| `src/app/icon.svg` · `apple-icon.png` · `opengraph-image.png` | Favicon, ikon iOS, dan preview OG 1200×630 |
 | `src/lib/mapLink.ts` | Validasi host anti-SSRF + ekstraksi koordinat/label dari URL/HTML/JSON (murni, tanpa jaringan) |
 | `scripts/resolve-map-link.test.mjs` | Test parser (`npm test`) untuk validasi 400, `!3d!4d`, `/@`, query, place, search, HTML, preview JSON |
 | `scripts/security/verify-supabase-rls.mjs` | Audit RLS profiles + RPC admin + Storage |

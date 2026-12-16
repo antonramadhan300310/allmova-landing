@@ -6,7 +6,10 @@
 export const siteConfig = {
   name: "ALLMOVA",
   wordmark: "ΛLLMOVA",
-  tagline: "Rekam, Analisis, dan Bagikan Performa Olahraga dalam 3D.",
+  /** Tagline resmi branding ALLMOVA (dipakai juga oleh aplikasi Android). */
+  tagline: "Every Move Matters.",
+  /** Padanan Bahasa Indonesia untuk copy yang butuh terjemahan. */
+  taglineId: "Setiap Gerakan Berarti.",
   description:
     "ALLMOVA merekam aktivitas Cycling, Run, Walking, dan Hike dengan GPS presisi, lalu mengubahnya menjadi animasi rute 3D sinematik serta poster media sosial.",
 

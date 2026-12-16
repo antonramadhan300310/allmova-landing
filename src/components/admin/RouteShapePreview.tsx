@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  ALLMOVA_CHARCOAL,
+  ALLMOVA_LIME,
+  ALLMOVA_LIME_BRIGHT,
+} from "@/lib/allmovaBrand";
 import { buildRoutePolyline, type RouteCoordinate } from "@/lib/curatedRoutes";
 
 export function RouteShapePreview({
@@ -28,7 +33,7 @@ export function RouteShapePreview({
       <polyline
         points={polyline}
         fill="none"
-        stroke="#B9F51E"
+        stroke={ALLMOVA_LIME}
         strokeOpacity={0.18}
         strokeWidth={6}
         strokeLinecap="round"
@@ -37,15 +42,15 @@ export function RouteShapePreview({
       <polyline
         points={polyline}
         fill="none"
-        stroke="#B9F51E"
+        stroke={ALLMOVA_LIME}
         strokeWidth={2}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       {showEndpoints && (
         <>
-          <circle cx={start.split(",")[0]} cy={start.split(",")[1]} r={2.6} fill="#D2FF66" />
-          <circle cx={end.split(",")[0]} cy={end.split(",")[1]} r={2.6} fill="#0D1112" stroke="#B9F51E" strokeWidth={1.6} />
+          <circle cx={start.split(",")[0]} cy={start.split(",")[1]} r={2.6} fill={ALLMOVA_LIME_BRIGHT} />
+          <circle cx={end.split(",")[0]} cy={end.split(",")[1]} r={2.6} fill={ALLMOVA_CHARCOAL} stroke={ALLMOVA_LIME} strokeWidth={1.6} />
         </>
       )}
     </svg>

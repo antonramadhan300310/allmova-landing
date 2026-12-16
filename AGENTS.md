@@ -33,12 +33,15 @@ murni untuk parser link pendek Google Maps). CI juga menjalankan Gitleaks, Semgr
 ## Struktur
 
 ```
-src/app/                 /, /tutorial, /admin, /privacy, api/resolve-map-link, layout, globals.css
-src/components/          landing (Hero, Features, Screenshots, Pricing, InstallGuide, Footer, Navbar)
+src/app/                 /, /tutorial, /admin, /privacy, api/resolve-map-link, layout, globals.css,
+                         icon.svg + apple-icon.png + opengraph-image.png (aset brand)
+src/components/          AllmovaLogo (mark + wordmark), landing (Hero, Features, Screenshots,
+                         Pricing, InstallGuide, Footer, Navbar)
 src/components/tutorial/ tutorialSections.tsx (6 topik) + TutorialAccordion.tsx
 src/components/admin/    AdminPanel → AdminLogin | AdminDashboard (tabs) → modals/panels
 src/config/site.ts       konten & harga & WhatsApp & appVersion
 src/config/supabase.ts   URL/anon key + getSupabaseClient()
+src/lib/allmovaBrand.ts  warna, wordmark, tagline, path mark ALLMOVA (sumber tunggal brand)
 src/lib/admin.ts         normalisasi user, status tier, filter, format, error RPC
 src/lib/announcements.ts normalisasi pengumuman, format waktu, pesan error GRANT/RLS
 src/lib/curatedRoutes.ts tipe rute, parse GPX, polyline preview
@@ -53,9 +56,14 @@ docs/                    DOCUMENTATION.md (acuan lengkap), MEMORY.md (catatan ke
 
 - Copy UI **Bahasa Indonesia**; identifier/kode **Inggris**. Diff minimal.
 - Konten landing di `src/config/site.ts`; jangan hardcode nomor WhatsApp/harga di komponen.
-- Tailwind token: `charcoal #0D1112`, `surface #141A1C`, `lime #B9F51E` (+ `lime-soft`,
-  `lime-deep`), border `hairline`, utility `container-page`, `eyebrow`, `btn-lime`,
-  `btn-ghost`. Font Plus Jakarta Sans via `@fontsource`.
+- Tailwind token: `charcoal #0D1112`, `surface #151B1D`, `olive #1E2E16`, `lime #B9F51E`
+  (+ `lime-soft #D5FF24`, `lime-deep #69D900`), border `hairline`, utility `container-page`,
+  `eyebrow`, `btn-lime` (gradien `bg-brand-gradient`), `btn-ghost`, `.text-brand-gradient`.
+  Font Plus Jakarta Sans via `@fontsource`.
+- Identitas visual (logo, favicon, OG, tagline) hanya diubah lewat `src/lib/allmovaBrand.ts` +
+  `src/components/AllmovaLogo.tsx`; nilai harus sama dengan `src/lib/allmovaBrand.ts` di
+  `strava-3d-app`. Tagline resmi: **Every Move Matters.** Beri `idPrefix` berbeda untuk setiap
+  instance logo agar `id` gradien SVG tidak bentrok.
 - Halaman interaktif memakai `"use client"` (admin, tutorial accordion). Metadata/SEO tetap
   di server component (`page.tsx`).
 - Jangan menambah CSP tanpa menguji Supabase/Google OAuth/unduhan APK.
@@ -100,7 +108,14 @@ Link pendek modern sering mendarat di URL tanpa `!3d!4d`/`/@lat,lng` (hanya plac
 ditautkan halaman. Viewport default Google (`37.0625,-95.677068`, zoom ≤ 4) dan `0,0`
 diabaikan; label fallback dari `og:title` tanpa akhiran `" - Google Maps"`.
 
-## Memori terakhir (2026-12-10)
+## Memori terakhir (2026-12-16)
+
+Branding baru ALLMOVA diselaraskan dengan aplikasi: `src/components/AllmovaLogo.tsx`
+(`AllmovaMark` + `AllmovaLogo`, mark gradien `#D5FF24 → #69D900`, wordmark `ΛLLMOVA` miring
+−8°), `src/lib/allmovaBrand.ts`, palet `surface #151B1D` / `lime-soft #D5FF24` /
+`lime-deep #69D900`, tagline `Every Move Matters.`, serta `icon.svg`, `apple-icon.png`, dan
+`opengraph-image.png` (1200×630). Halaman dengan `openGraph` sendiri (`/tutorial`, `/privacy`)
+wajib menyebut `images: [{ url: "/opengraph-image.png" }]`.
 
 Endpoint `/api/resolve-map-link` ditambahkan untuk aplikasi `strava-3d-app` (link pendek
 `maps.app.goo.gl`/`goo.gl/maps`, ekstraksi `!3d!4d`, `/@lat,lng`, query, `/maps/search/`,

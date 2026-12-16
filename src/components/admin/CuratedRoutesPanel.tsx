@@ -463,7 +463,7 @@ export function CuratedRoutesPanel({
                 key={route.id}
                 className="flex flex-col overflow-hidden rounded-2xl border border-hairline bg-surface/60 transition-colors hover:border-white/[0.14]"
               >
-                <div className="relative h-24 border-b border-white/[0.05] bg-[radial-gradient(ellipse_at_center,rgba(185,245,30,0.08),transparent_72%)]">
+                <div className="relative h-24 border-b border-white/[0.05] bg-[radial-gradient(ellipse_at_center,rgba(213,255,36,0.08),transparent_72%)]">
                   {route.coordinates.length > 1 ? (
                     <RouteShapePreview
                       coordinates={route.coordinates}

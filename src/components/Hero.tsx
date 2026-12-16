@@ -10,8 +10,10 @@ import {
   Sparkles,
   Timer,
 } from "lucide-react";
+import { AllmovaMark } from "@/components/AllmovaLogo";
 import { PhoneFrame } from "@/components/PhoneFrame";
 import { siteConfig } from "@/config/site";
+import { ALLMOVA_WORDMARK } from "@/lib/allmovaBrand";
 import type { Screenshot } from "@/lib/screenshots";
 
 const sports = [
@@ -29,13 +31,28 @@ export function Hero({ record }: { record: Screenshot }) {
         className="pointer-events-none absolute inset-0 -z-10"
       >
         <div className="absolute inset-0 bg-grid-faint bg-[size:64px_64px] opacity-[0.55] [mask-image:radial-gradient(ellipse_at_50%_0%,black,transparent_72%)]" />
-        <div className="absolute -top-40 left-1/2 h-[520px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(185,245,30,0.16),transparent_65%)] blur-3xl" />
+        <div className="absolute -top-40 left-1/2 h-[520px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(213,255,36,0.16),transparent_65%)] blur-3xl" />
         <div className="absolute right-0 top-1/3 h-[380px] w-[380px] rounded-full bg-[radial-gradient(circle_at_center,rgba(60,220,190,0.10),transparent_70%)] blur-3xl" />
       </div>
 
       <div className="container-page grid items-center gap-14 pb-16 pt-12 md:pt-16 lg:grid-cols-[1.05fr_0.95fr] lg:gap-8 lg:pb-24 lg:pt-20">
         <div className="relative">
-          <div className="inline-flex items-center gap-2 rounded-full border border-lime/25 bg-lime/[0.07] py-1.5 pl-2.5 pr-3.5">
+          <div className="flex items-center gap-3">
+            <AllmovaMark className="h-11 w-auto" idPrefix="hero" />
+            <div>
+              <p
+                className="text-[17px] font-extrabold leading-none tracking-[0.12em] text-white"
+                style={{ transform: "skewX(-8deg)" }}
+              >
+                {ALLMOVA_WORDMARK}
+              </p>
+              <p className="mt-1.5 text-[10px] font-bold uppercase tracking-[0.24em] text-lime/85">
+                {siteConfig.tagline}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-lime/25 bg-lime/[0.07] py-1.5 pl-2.5 pr-3.5">
             <span className="relative flex h-1.5 w-1.5">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-lime opacity-70" />
               <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-lime" />
@@ -48,7 +65,7 @@ export function Hero({ record }: { record: Screenshot }) {
           <h1 className="mt-6 text-[2.35rem] font-extrabold leading-[1.05] tracking-[-0.03em] text-white sm:text-5xl lg:text-[3.6rem]">
             Rekam, Analisis, dan
             <br className="hidden sm:block" /> Bagikan Performa Olahraga{" "}
-            <span className="relative inline-block text-lime">
+            <span className="relative inline-block text-brand-gradient">
               dalam 3D
               <span
                 aria-hidden="true"

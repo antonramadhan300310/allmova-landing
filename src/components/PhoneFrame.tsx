@@ -19,7 +19,7 @@ type PhoneFrameProps = {
 
 function Placeholder({ src }: { src: string }) {
   return (
-    <div className="relative flex h-full w-full flex-col items-center justify-center gap-3 overflow-hidden bg-[radial-gradient(circle_at_50%_15%,rgba(185,245,30,0.14),transparent_60%)] px-4 text-center">
+    <div className="relative flex h-full w-full flex-col items-center justify-center gap-3 overflow-hidden bg-[radial-gradient(circle_at_50%_15%,rgba(213,255,36,0.14),transparent_60%)] px-4 text-center">
       <div className="absolute inset-0 bg-grid-faint bg-[size:26px_26px] opacity-40" />
       <div className="absolute inset-x-6 top-6 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent" />
       <div className="relative flex h-10 w-10 items-center justify-center rounded-2xl border border-lime/30 bg-lime/10">
@@ -58,7 +58,7 @@ export function PhoneFrame({
       {glow && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -inset-10 -z-10 rounded-[4rem] bg-[radial-gradient(circle_at_50%_40%,rgba(185,245,30,0.22),transparent_65%)] blur-2xl"
+          className="pointer-events-none absolute -inset-10 -z-10 rounded-[4rem] bg-[radial-gradient(circle_at_50%_40%,rgba(213,255,36,0.22),transparent_65%)] blur-2xl"
         />
       )}
       <div className="relative rounded-[2.4rem] border border-white/[0.12] bg-gradient-to-b from-white/[0.14] to-white/[0.03] p-[3px] shadow-phone">
