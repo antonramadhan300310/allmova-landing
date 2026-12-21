@@ -96,17 +96,28 @@ docs/                    DOCUMENTATION.md (acuan lengkap), MEMORY.md (catatan ke
 Endpoint CORS untuk aplikasi mobile me-resolve link pendek Google Maps tanpa WebView:
 `GET /api/resolve-map-link?url=<encodedUrl>` + `OPTIONS`. Anti-SSRF: hanya host resmi
 `maps.app.goo.gl` dan `goo.gl/maps`, maksimal 5 hop redirect, timeout 5 detik per request,
-dan host privat ditolak. Respons `{ ok, resolvedUrl, lat, lng, label }`; error validasi 400,
-koordinat tidak ditemukan 422. Parser murni ada di `src/lib/mapLink.ts` dan diuji lewat
-`npm test`; jaga kontrak ini tetap stabil untuk aplikasi.
+dan host privat ditolak. Respons 200 akurat `{ ok, resolvedUrl, lat, lng, label }`; error
+terstruktur `{ ok: false, code, error, retryable }` dengan `Cache-Control: no-store`
+(`not_short_link` 400, `coords_not_found` 422, `upstream_timeout` 504). Parser murni ada di
+`src/lib/mapLink.ts`, cache di `src/lib/mapLinkCache.ts`, dan diuji lewat `npm test`; jaga
+kontrak ini tetap stabil untuk aplikasi.
 
 Link pendek modern sering mendarat di URL tanpa `!3d!4d`/`/@lat,lng` (hanya place id
 `!1s0x...`). Route memakai cookie `CONSENT` + `Accept-Language: id-ID` agar tidak dialihkan ke
 `consent.google.com` (dan memakai `?continue=` bila tetap terjadi), lalu membaca HTML tujuan
-(UA desktop) dengan urutan: static map `og:image`/`itemprop="image"` (`center=`/`markers=`),
-`!3d!4d`/`/@`, `[null,null,lat,lng]`, dan terakhir payload `/maps/preview/place` yang
-ditautkan halaman. Viewport default Google (`37.0625,-95.677068`, zoom ≤ 4) dan `0,0`
-diabaikan; label fallback dari `og:title` tanpa akhiran `" - Google Maps"`.
+hingga 3 percobaan dengan rotasi User-Agent desktop ↔ mobile (±300 ms): static map
+`og:image`/`itemprop="image"` (`center=`/`markers=`), `!3d!4d`/`/@`, `[null,null,lat,lng]`.
+Berikutnya `/maps/preview/place`: pin dibaca dari query `pb` (`!2d<lng>!3d<lat>`) lalu body
+dipindai toleran (JSON atau `application/octet-stream`, termasuk float64/float32 di dekat
+place id). Terakhir geocoding nama `/maps/place/<nama>/` ke Photon (`bbox=95,-11,141,6`) →
+200 `approximate: true` yang **tidak** di-cache. Viewport default Google
+(`37.0625,-95.677068`, zoom ≤ 4), `0,0`, dan viewport turunan IP server (termasuk pasangan
+`pb` yang sama) diabaikan; label fallback dari `og:title` tanpa akhiran `" - Google Maps"`.
+
+Hasil akurat di-cache permanen di `public.map_link_cache` (`short_id` case-sensitive) memakai
+`SUPABASE_SERVICE_ROLE_KEY` (server-only, graceful bila kosong). Kontrak `Cache-Control`: 200
+akurat `public, max-age=86400, s-maxage=86400`, 200 approximate `public, max-age=300`, semua
+non-200 `no-store`. SQL tabel ada di `docs/DOCUMENTATION.md` bagian 5.3.
 
 ## Memori terakhir (2026-12-16)
 

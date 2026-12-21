@@ -57,10 +57,18 @@ try {
     extractMapCoordinates,
     extractMapCoordinatesFromHtml,
     extractMapCoordinatesFromJson,
+    extractMapCoordinatesFromBinary,
     extractMapPlaceLabel,
     extractMapTitleLabel,
     extractPreviewPlaceUrl,
+    extractPreviewPlaceCoordinates,
     extractContinueTarget,
+    extractShortLinkId,
+    extractPlaceQueryName,
+    simplifyPlaceQueryName,
+    extractViewportCoordinates,
+    mapLinkErrorPayload,
+    MAP_LINK_CACHE_CONTROL,
   } = await import(pathToFileURL(path.join(tempDir, "mapLink.mjs")).href);
 
   await check("non-Google domains are rejected with HTTP 400", () => {
@@ -427,11 +435,242 @@ try {
     assert.equal(extractPreviewPlaceUrl("<html></html>"), null);
   });
 
+  await check("pin is read from the preview URL pb even for octet-stream", () => {
+    const preview =
+      "https://www.google.com/maps/preview/place?authuser=0&hl=id&q=Monumen+Nasional" +
+      "&pb=%211m10%212sMonumen+Nasional%213m8%211m3%211d3966.666426976269" +
+      "%212d106.8271528%213d-6.1753924%213m2%211i1024%212i768";
+    assert.deepEqual(extractPreviewPlaceCoordinates(preview), {
+      lat: -6.1753924,
+      lng: 106.8271528,
+    });
+
+    assert.deepEqual(
+      extractPreviewPlaceCoordinates(
+        "https://www.google.com/maps/preview/place?pb=!3d-6.2!4d106.8",
+      ),
+      { lat: -6.2, lng: 106.8 },
+    );
+
+    // The same pair is the region viewport, not the place, when it matches
+    // the IP-derived viewport of the page.
+    assert.equal(
+      extractPreviewPlaceCoordinates(preview, {
+        viewport: { lat: -6.1753924, lng: 106.8271528 },
+      }),
+      null,
+    );
+  });
+
+  await check("place names are shortened for Photon", () => {
+    assert.equal(
+      simplifyPlaceQueryName(
+        "7M63+2C8 Savia Hotel & Resort Ciater, Nagrak, Kec. Ciater, " +
+          "Kabupaten Subang, Jawa Barat 41281",
+      ),
+      "Savia Hotel & Resort Ciater",
+    );
+    assert.equal(
+      simplifyPlaceQueryName("Dago Bakery Punclut"),
+      "Dago Bakery Punclut",
+    );
+    assert.equal(simplifyPlaceQueryName("1,2"), null);
+    assert.equal(simplifyPlaceQueryName("+62 812"), null);
+  });
+
+  await check("preview pb with only the world view yields no pin", () => {
+    assert.equal(
+      extractPreviewPlaceCoordinates(
+        "https://www.google.com/maps/preview/place?pb=!1m14!2sMonumen+Nasional" +
+          "!3m12!1m3!1d2.608160252827102E7!2d-95.677068!3d37.06250000000001",
+      ),
+      null,
+    );
+    assert.equal(
+      extractPreviewPlaceCoordinates(
+        "https://www.google.com/maps/preview/place?pb=!2d0!3d0",
+      ),
+      null,
+    );
+    assert.equal(
+      extractPreviewPlaceCoordinates(
+        "https://www.google.com/maps/preview/place?hl=id",
+      ),
+      null,
+    );
+  });
+
   await check("generic og:title does not become a label", () => {
     assert.equal(
       extractMapTitleLabel('<meta property="og:title" content="Google Maps">'),
       null,
     );
+  });
+
+  await check("short link ids are stable cache keys", () => {
+    const cases = [
+      ["https://maps.app.goo.gl/abc123", "abc123"],
+      ["http://maps.app.goo.gl/AbC-12_3/", "AbC-12_3"],
+      ["https://maps.app.goo.gl/abc123?utm=1", "abc123"],
+      ["https://goo.gl/maps/xyz789", "xyz789"],
+      ["https://goo.gl/maps/xyz789?g_st=ic", "xyz789"],
+    ];
+    for (const [url, id] of cases) {
+      assert.equal(extractShortLinkId(url), id, url);
+    }
+
+    for (const url of [
+      "https://www.google.com/maps/place/X",
+      "https://goo.gl/abc123",
+      "https://maps.app.goo.gl/",
+      "https://maps.app.goo.gl.evil.com/abc123",
+      "https://maps.app.goo.gl/a",
+      "https://maps.app.goo.gl/abc/def",
+      "not a url",
+    ]) {
+      assert.equal(extractShortLinkId(url), null, url);
+    }
+  });
+
+  await check("/maps/place/<name>/ becomes a Photon query name", () => {
+    assert.equal(
+      extractPlaceQueryName(
+        "https://www.google.com/maps/place/Dago+Bakery+Punclut/@-6.8,107.6,17z",
+      ),
+      "Dago Bakery Punclut",
+    );
+    assert.equal(
+      extractPlaceQueryName(
+        "https://www.google.com/maps/place/Dago%20Bakery%20Punclut",
+      ),
+      "Dago Bakery Punclut",
+    );
+    assert.equal(
+      extractPlaceQueryName("https://www.google.com/maps/place/-6.8,107.6"),
+      null,
+    );
+    assert.equal(
+      extractPlaceQueryName("https://www.google.com/maps/place/X"),
+      null,
+    );
+    assert.equal(
+      extractPlaceQueryName("https://www.google.com/maps?q=-6.8,107.6"),
+      null,
+    );
+  });
+
+  await check("preview payload is parsed whether it is JSON or octet-stream", () => {
+    const payload =
+      ")]}'\n[null,[],null,null,[[2794.26,11.573195,45.544963],[0,0,0]]," +
+      'null,[null,null,45.544962999999996,11.573195],"0x477f322085032267:0x971009d62c31f087"]';
+    const expected = { lat: 45.544962999999996, lng: 11.573195 };
+
+    assert.deepEqual(extractMapCoordinatesFromBinary(payload), expected);
+    assert.deepEqual(
+      extractMapCoordinatesFromBinary(new TextEncoder().encode(payload)),
+      expected,
+    );
+  });
+
+  await check("textual lat,lng pairs next to the place id are parsed", () => {
+    const payload =
+      'prefix,"0x2e691f0177a5f129:0xa260f3b9bbb492e3","Savia Hotel",-6.7398216,107.6542424';
+    assert.deepEqual(extractMapCoordinatesFromJson(payload), {
+      lat: -6.7398216,
+      lng: 107.6542424,
+    });
+    assert.equal(extractMapCoordinatesFromJson("versi 1.2.3,4.5.6"), null);
+  });
+
+  await check("binary float64 pin next to the place id is recovered", () => {
+    const placeId = "0x2e691f0177a5f129:0xa260f3b9bbb492e3";
+    const buffer = Buffer.alloc(placeId.length + 64);
+    buffer.write(placeId, 0, "latin1");
+    buffer.writeDoubleLE(-6.7398216, placeId.length);
+    buffer.writeDoubleLE(107.6542424, placeId.length + 8);
+
+    assert.deepEqual(extractMapCoordinatesFromBinary(buffer), {
+      lat: -6.7398216,
+      lng: 107.6542424,
+    });
+  });
+
+  await check("binary float32 pin next to the place name is recovered", () => {
+    const name = "Savia Hotel & Resort Ciater";
+    const buffer = Buffer.alloc(256);
+    buffer.write(name, 0, "latin1");
+    buffer.writeFloatLE(-6.7398216, name.length);
+    buffer.writeFloatLE(107.6542424, name.length + 4);
+
+    assert.deepEqual(extractMapCoordinatesFromBinary(buffer, { placeName: name }), {
+      lat: Math.fround(-6.7398216),
+      lng: Math.fround(107.6542424),
+    });
+  });
+
+  await check("raw bytes without a place id are not trusted", () => {
+    const buffer = Buffer.alloc(512);
+    for (let i = 0; i < buffer.length; i += 1) {
+      buffer[i] = (i * 37 + 11) % 256;
+    }
+    assert.equal(extractMapCoordinatesFromBinary(buffer), null);
+  });
+
+  await check("binary scan ignores the IP-derived viewport pair", () => {
+    const placeId = "0x2e691f0177a5f129:0xa260f3b9bbb492e3";
+    const buffer = Buffer.alloc(placeId.length + 64);
+    buffer.write(placeId, 0, "latin1");
+    buffer.writeDoubleLE(39.0267994, placeId.length);
+    buffer.writeDoubleLE(-77.844326, placeId.length + 8);
+
+    assert.equal(
+      extractMapCoordinatesFromBinary(buffer, {
+        viewport: { lat: 39.0267994, lng: -77.844326 },
+      }),
+      null,
+    );
+  });
+
+  await check("viewport coordinates are exported for the preview scan", () => {
+    assert.deepEqual(
+      extractViewportCoordinates(
+        "<script>window.APP_INITIALIZATION_STATE=[[[1,-77.844326,39.0267994],[0,0,0]]];</script>",
+      ),
+      { lat: 39.0267994, lng: -77.844326 },
+    );
+    assert.equal(extractViewportCoordinates("<html></html>"), null);
+  });
+
+  await check("error contract carries code, retryable and no-store", () => {
+    const notLink = mapLinkErrorPayload("not_short_link");
+    assert.equal(notLink.ok, false);
+    assert.equal(notLink.code, "not_short_link");
+    assert.equal(notLink.retryable, false);
+    assert.ok(notLink.error.length > 0);
+
+    for (const code of ["coords_not_found", "upstream_timeout"]) {
+      const payload = mapLinkErrorPayload(code);
+      assert.equal(payload.ok, false);
+      assert.equal(payload.code, code);
+      assert.equal(payload.retryable, true);
+      assert.ok(payload.error.length > 0);
+    }
+
+    const custom = mapLinkErrorPayload("internal_error", "boom");
+    assert.equal(custom.error, "boom");
+
+    assert.equal(
+      MAP_LINK_CACHE_CONTROL.accurate,
+      "public, max-age=86400, s-maxage=86400",
+    );
+    assert.equal(MAP_LINK_CACHE_CONTROL.approximate, "public, max-age=300");
+    assert.equal(MAP_LINK_CACHE_CONTROL.none, "no-store");
+
+    const invalid = validateMapShortLinkInput(
+      "https://evil.example.com/maps/place/X",
+    );
+    assert.equal(invalid.ok, false);
+    assert.equal(invalid.code, "not_short_link");
   });
 } finally {
   await rm(tempDir, { recursive: true, force: true });
