@@ -469,6 +469,61 @@ async function testCuratedRoutes(state) {
   }
 }
 
+/* ------------------------------------------------- Test 3b (link cache) */
+
+async function testMapLinkCache(state) {
+  if (state.credentialsBroken || state.offline) {
+    add("T3B-CACHE", "INSERT anon pada map_link_cache", "SKIPPED", "info",
+      "Dilewati karena kredensial/target tidak dapat diverifikasi.");
+    return;
+  }
+
+  const insert = await call("map-link-cache-insert", "/rest/v1/map_link_cache", {
+    method: "POST",
+    body: JSON.stringify({
+      short_id: "SECURITY-AUDIT-PROBE",
+      lat: 0,
+      lng: 0,
+      label: null,
+    }),
+    headers: { Prefer: "return=minimal" },
+  });
+
+  if (insert.budgetExhausted) return;
+
+  if (insert.networkError) {
+    add("T3B-CACHE", "INSERT anon pada map_link_cache", "SKIPPED", "info",
+      `Gagal menghubungi Supabase: ${insert.message}`);
+    return;
+  }
+
+  if (isMissing(insert)) {
+    add("T3B-CACHE", "INSERT anon pada map_link_cache", "SKIPPED", "info",
+      "Tabel `map_link_cache` belum dibuat di Supabase.");
+    return;
+  }
+
+  if (isDenied(insert)) {
+    add("T3B-CACHE", "INSERT anon pada map_link_cache", "PASS", "info",
+      `Anon ditolak (HTTP ${insert.status}); cache hanya untuk service role.`);
+    return;
+  }
+
+  if (isSuccess(insert)) {
+    add("T3B-CACHE", "INSERT anon pada map_link_cache", "FAIL", "critical",
+      "Anon bisa menulis cache link; aktifkan RLS tanpa policy publik.");
+    await call(
+      "map-link-cache-cleanup",
+      `/rest/v1/map_link_cache?short_id=eq.${encodeURIComponent("SECURITY-AUDIT-PROBE")}`,
+      { method: "DELETE" },
+    );
+    return;
+  }
+
+  add("T3B-CACHE", "INSERT anon pada map_link_cache", "INFO", "low",
+    `Respons tidak konklusif (HTTP ${insert.status}).`);
+}
+
 /* ------------------------------------------------------------------ Test 4 */
 
 async function testStorage(state) {
@@ -607,6 +662,7 @@ async function main() {
   await testProfiles(state);
   await testAdminRpcs(state);
   await testCuratedRoutes(state);
+  await testMapLinkCache(state);
   await testStorage(state);
 
   const counts = { pass: 0, fail: 0, skipped: 0, info: 0 };

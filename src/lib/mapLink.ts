@@ -6,9 +6,54 @@
 
 export type MapLinkCoordinates = { lat: number; lng: number };
 
+export type MapLinkErrorCode =
+  | "not_short_link"
+  | "coords_not_found"
+  | "upstream_timeout"
+  | "internal_error";
+
+export type MapLinkErrorPayload = {
+  ok: false;
+  code: MapLinkErrorCode;
+  error: string;
+  retryable: boolean;
+};
+
 export type MapLinkValidation =
   | { ok: true; url: string }
-  | { ok: false; status: 400; error: string };
+  | { ok: false; status: 400; code: "not_short_link"; error: string };
+
+/**
+ * `Cache-Control` for every response of `/api/resolve-map-link`. Error
+ * responses must never be cached by the Vercel edge, otherwise a transient
+ * Google failure would stick for every client.
+ */
+export const MAP_LINK_CACHE_CONTROL = {
+  accurate: "public, max-age=86400, s-maxage=86400",
+  approximate: "public, max-age=300",
+  none: "no-store",
+} as const;
+
+const ERROR_MESSAGES: Record<MapLinkErrorCode, string> = {
+  not_short_link:
+    "Hanya link pendek Google Maps (maps.app.goo.gl atau goo.gl/maps) yang diizinkan.",
+  coords_not_found: "Koordinat tidak ditemukan pada URL tujuan Google Maps.",
+  upstream_timeout: "Google Maps tidak merespons tepat waktu. Coba lagi.",
+  internal_error: "Gagal memproses link Google Maps.",
+};
+
+/** Structured error body shared by every non-200 response. */
+export function mapLinkErrorPayload(
+  code: MapLinkErrorCode,
+  error?: string,
+): MapLinkErrorPayload {
+  return {
+    ok: false,
+    code,
+    error: error ?? ERROR_MESSAGES[code],
+    retryable: code !== "not_short_link",
+  };
+}
 
 const GOOGLE_PIN_PATTERN = /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/;
 const GOOGLE_AT_PATTERN = /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/;
@@ -41,9 +86,21 @@ const VIEWPORT_STATE_PATTERN =
 const PREVIEW_PLACE_LINK_PATTERN =
   /<link[^>]+href=["'](\/maps\/preview\/place\?[^"']+)["']/i;
 const PREVIEW_PLACE_QUERY_PATTERN = /["'](\/maps\/preview\/place\?[^"'\\\s<>]+)["']/;
+// Textual `lat,lng` pairs (JSON, protobuf rendered as text, escaped scripts).
+// At least three decimals keep version numbers and UI metrics out.
+const TEXT_COORDINATE_PAIR_PATTERN =
+  /(-?\d{1,3}\.\d{3,})\s*[,;|]\s*(-?\d{1,3}\.\d{3,})/g;
+const SHORT_LINK_ID_PATTERN = /^[A-Za-z0-9_-]{3,64}$/;
 // Google's default "whole world" viewport, used when a page has no place data.
 const GOOGLE_WORLD_VIEW = { lat: 37.0625, lng: -95.677068 };
 const VIEWPORT_MATCH_TOLERANCE = 0.0001;
+// A datacenter viewport sits at the top of the payload; a pin that matches it
+// within ~0.01° is the requester's location, not the shared place.
+const VIEWPORT_IGNORE_TOLERANCE = 0.01;
+// Protobuf coordinates are only trusted next to the place id/name, which keeps
+// random 8-byte sequences from being read as a latitude/longitude pair.
+const BINARY_SCAN_WINDOW_BYTES = 256;
+const MAX_NEEDLE_OCCURRENCES = 200;
 
 export function isValidLatitude(value: number): boolean {
   return Number.isFinite(value) && value >= -90 && value <= 90;
@@ -75,6 +132,25 @@ export function isAllowedMapShortLink(input: string): boolean {
   const host = url.hostname.toLowerCase();
   if (host === "maps.app.goo.gl") return true;
   return host === "goo.gl" && /^\/maps(?:\/|$)/i.test(url.pathname);
+}
+
+/**
+ * Cache key of a short link: the path id of `maps.app.goo.gl/<id>` or
+ * `goo.gl/maps/<id>`. Google short ids are case sensitive, so the value is
+ * returned verbatim after a strict character check (no query, no trailing
+ * slash, no percent escapes) to keep the Supabase cache key stable.
+ */
+export function extractShortLinkId(input: string): string | null {
+  const url = parseHttpUrl(input);
+  if (!url || !isAllowedMapShortLink(input)) return null;
+
+  const segments = url.pathname.split("/").filter(Boolean);
+  const isAppHost = url.hostname.toLowerCase() === "maps.app.goo.gl";
+  if (segments.length !== (isAppHost ? 1 : 2)) return null;
+
+  const id = isAppHost ? segments[0] : segments[1];
+  if (!id || !SHORT_LINK_ID_PATTERN.test(id)) return null;
+  return id;
 }
 
 /** True when the host belongs to Google (any country TLD). */
@@ -186,6 +262,44 @@ export function extractMapPlaceLabel(input: string): string | null {
   return name ? `${name} (Google Maps)` : null;
 }
 
+/**
+ * Place name of `/maps/place/<name>/` without the "(Google Maps)" suffix,
+ * used as the query for the Photon geocoding fallback. Rejects coordinate-like
+ * and too-short segments so Photon is not asked for "X" or "1,2".
+ */
+export function extractPlaceQueryName(input: string): string | null {
+  const url = parseHttpUrl(input);
+  if (!url) return null;
+
+  const match = url.pathname.match(GOOGLE_PLACE_PATTERN);
+  if (!match) return null;
+
+  const name = safeDecode(match[1]).replace(/\s+/g, " ").trim();
+  if (name.length < 3 || name.length > 120) return null;
+  if (!/[A-Za-z\u00c0-\u024f]/.test(name)) return null;
+  if (QUERY_COORDINATE_PATTERN.test(name)) return null;
+  if (/^[-+]?\d+(?:\.\d+)?$/.test(name)) return null;
+  return name;
+}
+
+const PLUS_CODE_PREFIX_PATTERN = /^[0-9A-Z]{4,8}\+[0-9A-Z]{2,3}\s+/i;
+
+/**
+ * Shortens a Google place segment for geocoding: drops the leading plus code
+ * and the trailing administrative address after the first comma, so
+ * "7M63+2C8 Savia Hotel, Nagrak, Subang" becomes "Savia Hotel".
+ */
+export function simplifyPlaceQueryName(name: string): string | null {
+  const comma = name.indexOf(",");
+  const value = (comma > 0 ? name.slice(0, comma) : name)
+    .replace(PLUS_CODE_PREFIX_PATTERN, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (value.length < 3 || !/[A-Za-z\u00c0-\u024f]/.test(value)) return null;
+  return value;
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -259,6 +373,12 @@ function isSamePoint(
  * The viewport Google derives from the requester's IP (Vercel runs in
  * Virginia, so it is `39.02,-77.84`), never the shared place.
  */
+export function extractViewportCoordinates(
+  html: string,
+): MapLinkCoordinates | null {
+  return findViewportCoordinates(html);
+}
+
 function findViewportCoordinates(html: string): MapLinkCoordinates | null {
   const match = html.match(VIEWPORT_STATE_PATTERN);
   if (!match) return null;
@@ -367,6 +487,164 @@ function coordinatesFromJsonArrays(
   return { lat: last.lat, lng: last.lng };
 }
 
+export type MapLinkScanOptions = {
+  /** IP-derived viewport of the destination page, when it is known. */
+  viewport?: MapLinkCoordinates | null;
+  /** Place name from the URL, used to anchor the binary scan. */
+  placeName?: string | null;
+};
+
+type CoordinateCandidate = MapLinkCoordinates & { start: number; end: number };
+
+function uniqueCandidates(
+  candidates: CoordinateCandidate[],
+): CoordinateCandidate[] {
+  const seen = new Set<string>();
+  const unique: CoordinateCandidate[] = [];
+  for (const candidate of candidates) {
+    const key = `${candidate.lat.toFixed(5)},${candidate.lng.toFixed(5)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(candidate);
+  }
+  return unique;
+}
+
+function collectTextCandidates(
+  input: string,
+  viewport: MapLinkCoordinates | null,
+): CoordinateCandidate[] {
+  const candidates: CoordinateCandidate[] = [];
+  const push = (lat: number, lng: number, start: number, end: number) => {
+    if (!isUsableLatLng(lat, lng)) return;
+    if (viewport && isSamePoint({ lat, lng }, viewport, VIEWPORT_IGNORE_TOLERANCE)) {
+      return;
+    }
+    candidates.push({ lat, lng, start, end });
+  };
+
+  for (const match of input.matchAll(JSON_COORDINATE_ARRAY_PATTERN)) {
+    const start = match.index ?? 0;
+    push(Number(match[1]), Number(match[2]), start, start + match[0].length);
+  }
+
+  for (const match of input.matchAll(TEXT_COORDINATE_PAIR_PATTERN)) {
+    const start = match.index ?? 0;
+    push(Number(match[1]), Number(match[2]), start, start + match[0].length);
+  }
+
+  return uniqueCandidates(candidates);
+}
+
+function placeIdOccurrences(input: string): string[] {
+  const pattern = new RegExp(PLACE_ID_PATTERN.source, "gi");
+  return [...new Set(input.match(pattern) ?? [])];
+}
+
+function findOccurrences(haystack: string, needle: string): number[] {
+  const offsets: number[] = [];
+  if (!needle) return offsets;
+
+  let from = 0;
+  while (offsets.length < MAX_NEEDLE_OCCURRENCES) {
+    const index = haystack.indexOf(needle, from);
+    if (index < 0) break;
+    offsets.push(index);
+    from = index + needle.length;
+  }
+  return offsets;
+}
+
+/**
+ * Candidate closest to a place id/name. Distance is measured in characters,
+ * which equals bytes for the latin1 view of the payload.
+ */
+function nearestCandidate(
+  candidates: CoordinateCandidate[],
+  haystack: string,
+  needles: string[],
+): CoordinateCandidate | null {
+  let best: CoordinateCandidate | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+
+  for (const needle of needles) {
+    for (const index of findOccurrences(haystack, needle)) {
+      const needleEnd = index + needle.length;
+      for (const candidate of candidates) {
+        const distance =
+          candidate.end < index
+            ? index - candidate.end
+            : candidate.start > needleEnd
+              ? candidate.start - needleEnd
+              : 0;
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = candidate;
+        }
+      }
+    }
+  }
+
+  return bestDistance <= BINARY_SCAN_WINDOW_BYTES ? best : null;
+}
+
+function coordinatesFromTextPayload(
+  input: string,
+  viewport: MapLinkCoordinates | null,
+): MapLinkCoordinates | null {
+  const candidates = collectTextCandidates(input, viewport);
+  if (candidates.length === 0) return null;
+
+  const chosen =
+    nearestCandidate(candidates, input, placeIdOccurrences(input)) ??
+    candidates[candidates.length - 1];
+  return { lat: chosen.lat, lng: chosen.lng };
+}
+
+function isPlausibleBinaryPair(
+  lat: number,
+  lng: number,
+  viewport: MapLinkCoordinates | null,
+): boolean {
+  if (!isUsableLatLng(lat, lng)) return false;
+  // Half of all random 64-bit patterns decode to |value| < 1, so magnitudes
+  // near the equator/prime meridian are not trusted from raw bytes alone.
+  if (Math.abs(lat) < 0.001 || Math.abs(lng) < 0.001) return false;
+  if (viewport && isSamePoint({ lat, lng }, viewport, VIEWPORT_IGNORE_TOLERANCE)) {
+    return false;
+  }
+  return true;
+}
+
+function collectBinaryCandidates(
+  bytes: Uint8Array,
+  viewport: MapLinkCoordinates | null,
+): CoordinateCandidate[] {
+  const candidates: CoordinateCandidate[] = [];
+  if (bytes.byteLength < 16) return candidates;
+
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (let offset = 0; offset + 16 <= bytes.byteLength; offset += 1) {
+    for (const size of [8, 4] as const) {
+      const end = offset + size * 2;
+      if (end > bytes.byteLength) continue;
+
+      const lat =
+        size === 8
+          ? view.getFloat64(offset, true)
+          : view.getFloat32(offset, true);
+      const lng =
+        size === 8
+          ? view.getFloat64(offset + size, true)
+          : view.getFloat32(offset + size, true);
+      if (!isPlausibleBinaryPair(lat, lng, viewport)) continue;
+
+      candidates.push({ lat, lng, start: offset, end });
+    }
+  }
+  return uniqueCandidates(candidates);
+}
+
 /**
  * Extracts coordinates from the HTML of a Google Maps destination page. Many
  * modern share links carry the pin only in the rendered page (static map
@@ -404,11 +682,56 @@ export function extractMapCoordinatesFromHtml(
   return coordinatesFromJsonArrays(html, viewport);
 }
 
-/** Reads coordinates from Google's `/maps/preview/place` JSON payload. */
+/**
+ * Reads coordinates from Google's `/maps/preview/place` payload. Google now
+ * answers with `application/octet-stream` for many links, so the same text is
+ * also scanned for textual `lat,lng` pairs next to the place id.
+ */
 export function extractMapCoordinatesFromJson(
   input: string,
+  options: MapLinkScanOptions = {},
 ): MapLinkCoordinates | null {
-  return input ? coordinatesFromJsonArrays(input) : null;
+  if (!input) return null;
+
+  const viewport = options.viewport ?? null;
+  return (
+    coordinatesFromJsonArrays(input, viewport) ??
+    coordinatesFromTextPayload(input, viewport)
+  );
+}
+
+/**
+ * Tolerant scan for the preview payload: JSON text first, then textual
+ * `lat,lng` pairs, then little-endian float64/float32 pairs. Raw-byte pairs are
+ * only accepted next to the place id or place name, because random bytes
+ * otherwise decode to plausible-looking coordinates.
+ */
+export function extractMapCoordinatesFromBinary(
+  input: Uint8Array | ArrayBuffer | string,
+  options: MapLinkScanOptions = {},
+): MapLinkCoordinates | null {
+  const viewport = options.viewport ?? null;
+  const bytes = typeof input === "string" ? null : toUint8Array(input);
+  const text = typeof input === "string" ? input : new TextDecoder("utf-8").decode(bytes!);
+
+  const fromText = extractMapCoordinatesFromJson(text, { ...options, viewport });
+  if (fromText || !bytes || bytes.byteLength < 16) return fromText;
+
+  const latin = new TextDecoder("latin1").decode(bytes);
+  const needles = placeIdOccurrences(latin);
+  if (options.placeName) needles.push(options.placeName);
+  if (needles.length === 0) return null;
+
+  const candidate = nearestCandidate(
+    collectBinaryCandidates(bytes, viewport),
+    latin,
+    needles,
+  );
+  return candidate ? { lat: candidate.lat, lng: candidate.lng } : null;
+}
+
+function toUint8Array(input: Uint8Array | ArrayBuffer): Uint8Array {
+  return input instanceof Uint8Array ? input : new Uint8Array(input);
 }
 
 /**
@@ -429,6 +752,53 @@ export function extractPreviewPlaceUrl(html: string): string | null {
   } catch {
     return null;
   }
+}
+
+const PREVIEW_PB_COORDINATE_PATTERN = /!([234])d(-?\d+(?:\.\d+)?)/g;
+
+/**
+ * Reads the pin straight from the preview URL's `pb` parameter, which carries
+ * the place as `!2d<lng>!3d<lat>`. This survives Google changing the rendered
+ * HTML and switching the preview body to (opaque) `application/octet-stream`,
+ * where the coordinates are no longer present in clear text.
+ */
+export function extractPreviewPlaceCoordinates(
+  input: string,
+  options: { viewport?: MapLinkCoordinates | null } = {},
+): MapLinkCoordinates | null {
+  const url = parseHttpUrl(input);
+  if (!url) return null;
+
+  const payload = url.searchParams.get("pb");
+  const source = payload ?? url.search;
+  if (!source) return null;
+
+  const tokens: { kind: string; value: number }[] = [];
+  for (const match of source.matchAll(PREVIEW_PB_COORDINATE_PATTERN)) {
+    tokens.push({ kind: match[1], value: Number(match[2]) });
+  }
+
+  const viewport = options.viewport ?? null;
+
+  // `!3d` is latitude while `!2d`/`!4d` are longitude; `!1d` is altitude.
+  for (let index = 0; index + 1 < tokens.length; index += 1) {
+    const first = tokens[index];
+    const second = tokens[index + 1];
+    if (first.kind === "1" || second.kind === "1") continue;
+    if (first.kind === "3" && second.kind === "3") continue;
+
+    const lat = first.kind === "3" ? first.value : second.value;
+    const lng = first.kind === "3" ? second.value : first.value;
+    if (!isUsableLatLng(lat, lng)) continue;
+    // The `pb` also carries the region viewport derived from the server IP,
+    // never the shared place; it must not be returned as the pin.
+    if (viewport && isSamePoint({ lat, lng }, viewport, VIEWPORT_IGNORE_TOLERANCE)) {
+      continue;
+    }
+    return { lat, lng };
+  }
+
+  return null;
 }
 
 /** Falls back to `<meta property="og:title">` when the URL has no place name. */
@@ -468,6 +838,7 @@ export function validateMapShortLinkInput(
     return {
       ok: false,
       status: 400,
+      code: "not_short_link",
       error: "Parameter 'url' wajib diisi.",
     };
   }
@@ -477,6 +848,7 @@ export function validateMapShortLinkInput(
     return {
       ok: false,
       status: 400,
+      code: "not_short_link",
       error: "Parameter 'url' harus berupa URL http(s) yang valid.",
     };
   }
@@ -485,6 +857,7 @@ export function validateMapShortLinkInput(
     return {
       ok: false,
       status: 400,
+      code: "not_short_link",
       error:
         "Hanya link pendek Google Maps (maps.app.goo.gl atau goo.gl/maps) yang diizinkan.",
     };

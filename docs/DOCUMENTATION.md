@@ -418,7 +418,53 @@ commit;
 | `row-level security` / `violates row-level` | Policy Owner tidak cocok | Pastikan profil Owner ada dan `is_owner = true`, lalu buat policy Owner |
 | `invalid api key` | Anon key salah/placeholder | Perbaiki `src/config/supabase.ts` atau env Vercel |
 
-### 5.3 RPC admin
+### 5.3 `public.map_link_cache`
+
+Cache permanen hasil resolve link pendek Google Maps untuk
+`/api/resolve-map-link`. Baris hanya ditulis setelah koordinat akurat ditemukan
+(bukan hasil `approximate` dari Photon). Endpoint membaca/menulis tabel ini
+memakai `SUPABASE_SERVICE_ROLE_KEY` (server-only) lewat REST PostgREST, jadi RLS
+aktif tanpa policy publik.
+
+| Kolom | Tipe | Catatan |
+| --- | --- | --- |
+| `short_id` | `text` PK | id path link pendek (`maps.app.goo.gl/<id>`, `goo.gl/maps/<id>`), case-sensitive |
+| `lat` | `double precision` not null | lintang pin |
+| `lng` | `double precision` not null | bujur pin |
+| `label` | `text` | label tampilan (maks 200 karakter) |
+| `resolved_url` | `text` | URL tujuan Google saat resolve |
+| `created_at` | `timestamptz` default now() | |
+| `updated_at` | `timestamptz` default now() | ditulis ulang saat upsert |
+
+#### SQL rujukan (idempoten)
+
+```sql
+begin;
+
+create table if not exists public.map_link_cache (
+  short_id text primary key,
+  lat double precision not null,
+  lng double precision not null,
+  label text,
+  resolved_url text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.map_link_cache enable row level security;
+
+-- Sengaja tanpa policy: hanya service_role (bypass RLS) yang boleh baca/tulis.
+revoke all on public.map_link_cache from anon, authenticated;
+
+commit;
+```
+
+> Tanpa `SUPABASE_SERVICE_ROLE_KEY` di Vercel, endpoint tetap berjalan normal
+> (cache dilewati). Jangan pernah memakai service role key di komponen client.
+> Audit `scripts/security/verify-supabase-rls.mjs` (T3B-CACHE) memastikan anon
+> tidak bisa menulis tabel ini; bila tabel belum dibuat, audit ditandai SKIPPED.
+
+### 5.4 RPC admin
 
 Semua RPC harus `security definer`, memeriksa `public.profiles.is_owner = auth.uid()`, dan
 `grant execute ... to authenticated`. Kontrak yang dipanggil kode:
@@ -503,6 +549,46 @@ Aturan sinkronisasi:
 2. Setiap perubahan skema dicatat di `docs/MEMORY.md` dan di migrasi aplikasi.
 3. URL `/tutorial` dan id topik (`rekam-gps`, `rute-3d`, dst.) dianggap kontrak publik.
 
+### 7.1 Endpoint `GET /api/resolve-map-link`
+
+Dipakai aplikasi Android untuk membuka link pendek tanpa WebView. CORS `*`,
+`OPTIONS` 204, dan hanya host `maps.app.goo.gl` / `goo.gl/maps` yang diterima.
+
+Urutan resolve:
+
+1. Validasi input → 400 `not_short_link` bila bukan link pendek resmi.
+2. `short_id` (`extractShortLinkId`) dicek ke `public.map_link_cache`; hit langsung
+   dikembalikan sebagai `{ ok: true, lat, lng, label, cached: true }`.
+3. Redirect manual (maks 5 hop, timeout per hop 5 dtk, cookie `CONSENT`, `?continue=`).
+4. Koordinat dari URL tujuan: `!3d!4d`, `/@lat,lng`, query `q/ll/destination/query`,
+   `/maps/search/<lat>,+<lng>`.
+5. HTML tujuan hingga **3 percobaan** dengan rotasi User-Agent desktop ↔ mobile dan jeda
+   ±300 ms; viewport turunan IP server (`APP_INITIALIZATION_STATE`) diabaikan.
+6. `/maps/preview/place`: koordinat dibaca dari query `pb` (`!2d<lng>!3d<lat>`), lalu body
+   dipindai toleran (JSON teks maupun `application/octet-stream`/protobuf, termasuk pasangan
+   float64/float32 di dekat place id). Pasangan yang sama dengan viewport server ditolak.
+7. Fallback terakhir: geocoding nama `/maps/place/<nama>/` ke Photon
+   (`bbox=95,-11,141,6`, timeout 3 dtk), dengan percobaan kedua memakai nama yang sudah
+   dipotong plus code/alamat.
+
+Kontrak respons:
+
+| Kondisi | Status | Body | `Cache-Control` |
+| --- | --- | --- | --- |
+| Akurat | 200 | `{ ok: true, resolvedUrl, lat, lng, label }` | `public, max-age=86400, s-maxage=86400` |
+| Cache hit | 200 | `{ ok: true, lat, lng, label, cached: true }` | `public, max-age=86400, s-maxage=86400` |
+| Perkiraan Photon | 200 | `{ ok: true, resolvedUrl, lat, lng, label, approximate: true }` | `public, max-age=300` |
+| Input salah | 400 | `{ ok: false, code: "not_short_link", error, retryable: false }` | `no-store` |
+| Koordinat tidak ada | 422 | `{ ok: false, code: "coords_not_found", error, retryable: true }` | `no-store` |
+| Timeout upstream | 504 | `{ ok: false, code: "upstream_timeout", error, retryable: true }` | `no-store` |
+| Error internal | 500 | `{ ok: false, code: "internal_error", error, retryable: true }` | `no-store` |
+
+Seluruh alur dibatasi `TOTAL_BUDGET_MS = 9 dtk` (plus `maxDuration = 30` untuk platform),
+sehingga retry/preview/geocode tidak pernah melewati batas fungsi Vercel. Hasil
+`approximate` **tidak** ditulis ke cache. Env yang dibutuhkan:
+`SUPABASE_SERVICE_ROLE_KEY` (opsional, server-only) dan
+`SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_URL` (fallback ke nilai di `src/config/supabase.ts`).
+
 ---
 
 ## 8. Operasional, verifikasi & troubleshooting
@@ -513,6 +599,7 @@ Aturan sinkronisasi:
 npx tsc --noEmit
 npm run build
 npm run lint
+npm test             # parser link pendek Google Maps
 git status --short   # untuk tugas dokumentasi: hanya file .md
 ```
 
@@ -522,7 +609,7 @@ git status --short   # untuk tugas dokumentasi: hanya file .md
 | --- | --- | --- |
 | `/admin` menampilkan banner kuning | Anon key masih placeholder | Isi `NEXT_PUBLIC_SUPABASE_ANON_KEY` atau `src/config/supabase.ts` |
 | Login sukses tapi "Akses Ditolak" | `profiles.is_owner` bukan true | Set `is_owner = true` untuk akun Owner lewat SQL Editor |
-| "Fungsi RPC admin belum tersedia" | RPC belum dibuat | Jalankan SQL RPC admin (lihat bagian 5.3) |
+| "Fungsi RPC admin belum tersedia" | RPC belum dibuat | Jalankan SQL RPC admin (lihat bagian 5.4) |
 | Tab Pengumuman error "Tabel ... belum tersedia" | `public.announcements` belum ada | Jalankan blok tabel di bagian 5.2 |
 | Tab Pengumuman "permission denied" | GRANT tulis dicabut migrasi | Grant ulang `insert, update, delete` ke `authenticated` |
 | Pengumuman terkirim tapi tidak muncul di HP | Baris nonaktif / cache aplikasi | Pastikan `is_active = true`; aplikasi hanya membaca baris aktif |

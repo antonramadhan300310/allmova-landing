@@ -3,7 +3,7 @@
 Catatan kerja dan pengetahuan operasional untuk repositori ini. Dokumen ini sengaja dibuat
 ringkas dan faktual; acuan produk lengkap ada di [`DOCUMENTATION.md`](DOCUMENTATION.md).
 
-Terakhir diperbarui: **16 Desember 2026** (identitas visual & aset brand ALLMOVA).
+Terakhir diperbarui: **21 Desember 2026** (resolver link pendek: retry, cache Supabase, Photon).
 
 ---
 
@@ -39,6 +39,46 @@ Pekerjaan terakhir yang tercatat di repo ini:
    HTML (static map `og:image`, `!3d`/`/@`, `[null,null,lat,lng]`) dan payload
    `/maps/preview/place`. Default world view Google (`37.0625,-95.677068`) dan `0,0`
    diabaikan; label fallback `og:title` tanpa `" - Google Maps"`.
+
+### Perbaikan 21 Desember 2026 — resolver link pendek tahan perubahan Google
+
+Endpoint `/api/resolve-map-link` diperkuat agar tidak bergantung pada satu bentuk HTML/JSON:
+
+- **Retry HTML 3×** dengan rotasi User-Agent desktop ↔ mobile dan jeda ±300 ms. Halaman
+  desktop membawa `og:image` static map + `APP_INITIALIZATION_STATE`; halaman mobile (Pixel 8)
+  bisa sama sekali tidak punya keduanya (800 KB, tanpa `[null,null,lat,lng]`), jadi retry
+  desktop–mobile–desktop penting. Seluruh alur dibatasi `TOTAL_BUDGET_MS = 9 dtk` dan route
+  mengekspor `maxDuration = 30`.
+- **`/maps/preview/place` hidup lagi.** Gate `content-type: json` dihapus. Google menjawab
+  bergantian: JSON `)]}'[...]` (`application/json`) atau blob `application/octet-stream`
+  (±93 KB) yang **tidak** memuat place id/koordinat dalam teks — float scan pada blob itu tidak
+  menemukan apa pun, jadi jangan mengandalkannya. Yang paling andal: query `pb` pada URL
+  preview berisi `!2d<lng>!3d<lat>` (mis. `!2d106.8271528!3d-6.1753924`).
+- **Jebakan viewport region.** Untuk link Savia (`maps.app.goo.gl/YF3JbNvYWFHYELjq7`) `pb`
+  hanya berisi viewport turunan IP server (`!2d118.01556799999999!3d-2.5502209999999996`),
+  bukan pin asli (`-6.7398216, 107.6542424`). Pasangan `pb` **wajib** dibandingkan dengan
+  `extractViewportCoordinates(html)` (toleransi 0.01) sebelum dipakai; tanpa itu endpoint
+  menyimpan koordinat salah ke cache. Pin asli pada link ini baru muncul di body preview
+  (kadang JSON) atau tidak sama sekali.
+- **Cache `public.map_link_cache`** (`src/lib/mapLinkCache.ts`): `short_id` case-sensitive dari
+  path (`maps.app.goo.gl/<id>`, `goo.gl/maps/<id>`), dibaca sebelum menghubungi Google, di-upsert
+  hanya untuk koordinat akurat. REST PostgREST dengan `apikey` + `Authorization: Bearer`
+  `SUPABASE_SERVICE_ROLE_KEY`; tanpa env/query gagal → cache dilewati (graceful). Hasil
+  `approximate` tidak pernah ditulis.
+- **Fallback Photon** (`bbox=95,-11,141,6`): query alamat lengkap sering 0 hasil
+  ("7M63+2C8 Savia Hotel & Resort Ciater, Nagrak, …"), jadi percobaan kedua memakai nama yang
+  sudah dipotong plus code + bagian setelah koma (`simplifyPlaceQueryName`).
+- **Kontrak respons**: 200 akurat `Cache-Control: public, max-age=86400, s-maxage=86400`;
+  200 approximate `public, max-age=300`; semua non-200 `no-store` + body
+  `{ ok: false, code, error, retryable }` (`not_short_link`/`coords_not_found`/
+  `upstream_timeout`/`internal_error`). CORS + `OPTIONS` dipertahankan.
+- **SQL tabel cache** ada di `DOCUMENTATION.md` bagian 5.3; audit
+  `scripts/security/verify-supabase-rls.mjs` menambah probe `T3B-CACHE` (anon INSERT harus
+  ditolak; tabel belum ada → SKIPPED). Skema ini belum masuk migrasi `strava-3d-app`, catat di
+  sana bila tabel dibuat lewat migrasi.
+- Verifikasi live 21 Desember 2026: link Savia mengembalikan `-6.7398216, 107.6542424`; panggilan
+  kedua `cached: true`; cache-control akurat/no-store sesuai kontrak. `npm test` kini mencakup
+  `short_id`, `pb`, payload JSON/biner, dan kontrak error.
 
 ### Penyelarasan branding 16 Desember 2026
 
