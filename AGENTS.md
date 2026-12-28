@@ -33,10 +33,11 @@ murni untuk parser link pendek Google Maps). CI juga menjalankan Gitleaks, Semgr
 ## Struktur
 
 ```
-src/app/                 /, /tutorial, /admin, /privacy, api/resolve-map-link, layout, globals.css,
-                         icon.svg + apple-icon.png + opengraph-image.png (aset brand)
+src/app/                 /, /tutorial, /beacon, /admin, /privacy, api/resolve-map-link,
+                         layout, globals.css, icon.svg + apple-icon.png + opengraph-image.png
 src/components/          AllmovaLogo (mark + wordmark), landing (Hero, Features, Screenshots,
                          Pricing, InstallGuide, Footer, Navbar)
+src/components/beacon/   BeaconViewer (polling 15 dtk) + BeaconMap (Leaflet) + BeaconStatusCard
 src/components/tutorial/ tutorialSections.tsx (6 topik) + TutorialAccordion.tsx
 src/components/admin/    AdminPanel → AdminLogin | AdminDashboard (tabs) → modals/panels
 src/config/site.ts       konten & harga & WhatsApp & appVersion
@@ -44,6 +45,7 @@ src/config/supabase.ts   URL/anon key + getSupabaseClient()
 src/lib/allmovaBrand.ts  warna, wordmark, tagline, path mark ALLMOVA (sumber tunggal brand)
 src/lib/admin.ts         normalisasi user, status tier, filter, format, error RPC
 src/lib/announcements.ts normalisasi pengumuman, format waktu, pesan error GRANT/RLS
+src/lib/beacon.ts        normalisasi RPC get_live_beacon + format statistik/waktu
 src/lib/curatedRoutes.ts tipe rute, parse GPX, polyline preview
 src/lib/mapLink.ts       validasi host + parse koordinat/label link pendek Google Maps
 src/lib/screenshots.ts   slot screenshot + cache-busting
@@ -118,6 +120,18 @@ Hasil akurat di-cache permanen di `public.map_link_cache` (`short_id` case-sensi
 `SUPABASE_SERVICE_ROLE_KEY` (server-only, graceful bila kosong). Kontrak `Cache-Control`: 200
 akurat `public, max-age=86400, s-maxage=86400`, 200 approximate `public, max-age=300`, semua
 non-200 `no-store`. SQL tabel ada di `docs/DOCUMENTATION.md` bagian 5.3.
+
+## Memori terakhir (2026-12-28)
+
+Halaman publik **ALLMOVA Beacon Live Viewer** di `/beacon?t=<token>`: `src/app/beacon/page.tsx`
++ `src/components/beacon/` (`BeaconViewer` polling 15 dtk, `BeaconMap` Leaflet `dynamic
+ssr:false`, `BeaconStatusCard`) + `src/lib/beacon.ts`. Membaca
+`supabase.rpc("get_live_beacon", { p_token })` (balasan **array** baris, `[]` = token
+tidak ditemukan/kedaluwarsa), berhenti polling saat `finished` atau lewat `expires_at`.
+Peta memakai Esri World Dark Gray (tanpa API key; CartoDB sekarang watermark "API KEY
+REQUIRED"), jejak `#A3E635`, marker pulse hijau/kuning/abu-abu. Metadata `noindex` +
+`referrer: no-referrer` agar token tidak bocor ke tile server. Dependensi baru: `leaflet` +
+`@types/leaflet`. Detail kontrak kolom ada di `docs/DOCUMENTATION.md` bagian 5.4.
 
 ## Memori terakhir (2026-12-16)
 

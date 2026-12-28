@@ -1,7 +1,7 @@
 # Dokumentasi ALLMOVA Landing & Panel Admin
 
 Dokumen acuan teknis untuk repositori `allmova-landing`. Isinya diselaraskan dengan kode
-aktual di branch `main` per **30 November 2026**. Untuk catatan kerja terakhir dan jebakan
+aktual di branch `main` per **28 Desember 2026**. Untuk catatan kerja terakhir dan jebakan
 operasional, lihat [`MEMORY.md`](MEMORY.md).
 
 Daftar isi:
@@ -46,6 +46,9 @@ Menyediakan satu titik publik untuk:
 - Trial Pro **14 hari** untuk pendaftar baru (dikonfigurasi di `siteConfig.trialDays` dan
   ditegakkan di sisi Supabase).
 - Panduan Penggunaan `/tutorial`: 6 topik dalam accordion, topik pertama terbuka otomatis.
+- **Beacon Live Viewer** publik `/beacon?t=<token>`: peta live posisi pengguna ALLMOVA tanpa
+  login/install, polling 15 detik lewat RPC `get_live_beacon`, berhenti saat `finished` atau
+  link kedaluwarsa (24 jam).
 - Panel admin: login Owner, statistik pengguna, pencarian/filter, edit langganan, reset sesi
   perangkat, CRUD rute kurasi (termasuk import GPX), dan broadcast pengumuman.
 - Kebijakan Privasi `/privacy` dengan 6 bagian (pembaruan 25 November 2026).
@@ -55,6 +58,8 @@ Menyediakan satu titik publik untuk:
 - Tidak ada checkout/pembayaran otomatis; aktivasi Pro dilakukan manual oleh Owner.
 - Tidak ada pendaftaran akun di web; akun dibuat di aplikasi Android.
 - Tidak ada API publik baru; web hanya memakai RPC dan tabel Supabase yang sudah ada.
+  Pengecualian: pembaca Beacon `get_live_beacon(p_token)` yang hanya mengembalikan satu sesi
+  berdasarkan token acak dan otomatis tidak terlihat setelah kedaluwarsa.
 
 ---
 
@@ -100,6 +105,35 @@ File: `src/app/tutorial/page.tsx`, `src/components/tutorial/TutorialAccordion.ts
   diberi `inert` agar tidak bisa difokus keyboard, animasi `grid-rows-[1fr]` ↔ `grid-rows-[0fr]`.
 - CTA bantuan di bawah accordion: tombol WhatsApp (`getWhatsAppContactUrl`) dan email
   (`mailto:` ke `siteConfig.supportEmail`), plus tautan unduh APK versi terbaru.
+
+### `/beacon` — Live Viewer publik
+
+File: `src/app/beacon/page.tsx`, `src/components/beacon/BeaconViewer.tsx`,
+`src/components/beacon/BeaconMap.tsx`, `src/components/beacon/BeaconStatusCard.tsx`,
+`src/lib/beacon.ts`.
+
+- URL dibagikan aplikasi: `/beacon?t=<token>` (token 16–20 alfanumerik). Halaman **tanpa
+  login**, `robots: noindex, nofollow, nocache`, canonical `/beacon`, dan `referrer:
+  no-referrer` agar token tidak bocor ke penyedia tile peta.
+- Data dari RPC `get_live_beacon({ p_token })` memakai anon key yang sudah ada. Balasan
+  PostgREST berupa array baris (`[]` = token tidak ditemukan/kedaluwarsa).
+- Polling `BEACON_POLL_INTERVAL_MS = 15_000` hanya saat `status !== "finished"`; berhenti
+  permanen ketika status `finished`, token tidak ditemukan, atau `expires_at` lewat. Refresh
+  yang gagal tidak menghapus posisi terakhir—indikator waktu berubah menjadi peringatan
+  sinyal.
+- Peta Leaflet dimuat `dynamic(..., { ssr: false })` dengan tile **Esri World Dark Gray**
+  (base + reference, tanpa API key), garis rencana putus-putus abu-abu, jejak `#A3E635`,
+  marker pulse (hijau `active`, kuning `paused`, abu-abu `finished`), dan tombol re-center
+  yang menggeser pusat peta agar marker tidak tertutup kartu statistik.
+- Kartu statistik: nama, jenis aktivitas (`Ride`/`Run`/`Hike`), badge status, jarak km,
+  durasi, kecepatan km/jam (sepeda) atau pace /km (lari/hike/jalan), baterai opsional, serta
+  teks relatif (`Diperbarui 12 detik lalu`; setelah 2 menit menjadi `Terakhir terlihat 8 menit
+  lalu — mungkin sedang di area tanpa sinyal`).
+- State halaman: loading, link tidak valid/kedaluwarsa (dengan alasan token hilang, token tidak
+  ditemukan, atau lewat 24 jam), error jaringan/konfigurasi, dan live tracking.
+- `normalizeLiveBeacon` menerima alias kolom dan titik `[lat, lng]`/objek, tetapi kontrak RPC
+  aktual mengembalikan `token, display_name, activity_type, status, lat, lng, speed_kmh,
+  distance_m, duration_sec, battery_pct, track_points, planned_route, updated_at, expires_at`.
 
 ### `/admin` — Panel internal
 
@@ -183,6 +217,8 @@ canonical `/privacy`, `UPDATED_AT = "25 November 2026"`.
 | `typescript` | ^5.7.3 | Type safety |
 | `tailwindcss` | ^3.4.17 | Styling utility + token tema |
 | `@supabase/supabase-js` | ^2.119.2 | Auth + PostgREST + RPC |
+| `leaflet` | ^1.9.4 | Peta interaktif `/beacon` |
+| `@types/leaflet` | ^1.9.23 | Tipe TypeScript Leaflet (dev) |
 | `lucide-react` | ^0.468.0 | Ikon |
 | `@fontsource/plus-jakarta-sans` | ^5.1.0 | Font lokal (400–800) |
 | `eslint` / `eslint-config-next` | ^9 / ^16 | Lint |
@@ -464,7 +500,29 @@ commit;
 > Audit `scripts/security/verify-supabase-rls.mjs` (T3B-CACHE) memastikan anon
 > tidak bisa menulis tabel ini; bila tabel belum dibuat, audit ditandai SKIPPED.
 
-### 5.4 RPC admin
+### 5.4 RPC `get_live_beacon`
+
+Pembaca Beacon publik, `security definer`, diprovisi manual di Supabase (belum ada di migrasi
+`strava-3d-app`). Hanya mengembalikan satu baris `public.live_beacons` yang token-nya cocok
+dan belum lewat `expires_at`; token tidak dikenal menghasilkan `[]`. `grant execute` diberikan
+ke `anon, authenticated` karena link memang dibuka tanpa login.
+
+| Kolom hasil | Catatan |
+| --- | --- |
+| `token` | token acak, sama dengan `?t=` di URL |
+| `display_name` | nama yang ditampilkan di kartu |
+| `activity_type` | `cycling`/`run`/`walking`/`hike` |
+| `status` | `active`/`paused`/`finished` |
+| `lat`, `lng` | posisi terakhir |
+| `speed_kmh`, `distance_m`, `duration_sec`, `battery_pct` | metrik terakhir |
+| `track_points`, `planned_route` | `jsonb` array `[lat, lng]`, maks 150 titik |
+| `updated_at`, `expires_at` | ISO timestamp |
+
+Tabel `public.live_beacons` dan RLS-nya dibuat oleh migrasi
+`20261228010000_live_beacons.sql` di repo `strava-3d-app`; halaman ini tidak pernah menulis
+tabel, hanya membaca lewat RPC.
+
+### 5.5 RPC admin
 
 Semua RPC harus `security definer`, memeriksa `public.profiles.is_owner = auth.uid()`, dan
 `grant execute ... to authenticated`. Kontrak yang dipanggil kode:
