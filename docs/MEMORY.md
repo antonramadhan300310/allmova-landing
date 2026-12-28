@@ -3,7 +3,7 @@
 Catatan kerja dan pengetahuan operasional untuk repositori ini. Dokumen ini sengaja dibuat
 ringkas dan faktual; acuan produk lengkap ada di [`DOCUMENTATION.md`](DOCUMENTATION.md).
 
-Terakhir diperbarui: **21 Desember 2026** (resolver link pendek: retry, cache Supabase, Photon).
+Terakhir diperbarui: **28 Desember 2026** (Beacon Live Viewer `/beacon` + tile Esri gelap).
 
 ---
 
@@ -39,6 +39,16 @@ Pekerjaan terakhir yang tercatat di repo ini:
    HTML (static map `og:image`, `!3d`/`/@`, `[null,null,lat,lng]`) dan payload
    `/maps/preview/place`. Default world view Google (`37.0625,-95.677068`) dan `0,0`
    diabaikan; label fallback `og:title` tanpa `" - Google Maps"`.
+7. **Beacon Live Viewer publik `/beacon`** — `src/app/beacon/page.tsx` + komponen
+   `src/components/beacon/*` + `src/lib/beacon.ts`. Membaca `?t=<token>`, memanggil
+   `supabase.rpc("get_live_beacon", { p_token })` setiap **15 detik** selama `status !==
+   'finished'`, berhenti saat `finished`/token hilang/`expires_at` lewat. Balasan RPC adalah
+   **array** baris (bukan objek): `token, display_name, activity_type, status, lat, lng,
+   speed_kmh, distance_m, duration_sec, battery_pct, track_points, planned_route, updated_at,
+   expires_at` (tanpa `id`/`user_id`/`created_at`). Leaflet dimuat
+   `dynamic(..., { ssr: false })`; CSS `leaflet/dist/leaflet.css` diimpor di komponen peta.
+   Metadata `noindex` + `referrer: no-referrer` supaya token di URL tidak bocor ke tile server.
+   Uji visual 28 Desember 2026 untuk active/paused/finished/stale + link invalid lolos.
 
 ### Perbaikan 21 Desember 2026 — resolver link pendek tahan perubahan Google
 
@@ -141,7 +151,8 @@ Audit 30 November 2026 hanya mengubah dokumentasi (`README.md`, `AGENTS.md`,
 ### Stack & versi
 
 - Next.js `^16.4.6` (App Router), React `^19.3.1`, TypeScript `^5.7.3`, Tailwind `^3.4.17`,
-  `@supabase/supabase-js` `^2.119.2`, `lucide-react` `^0.468.0`, Node `>= 20.9.0`.
+  `@supabase/supabase-js` `^2.119.2`, `leaflet` `^1.9.4` + `@types/leaflet` `^1.9.23`,
+  `lucide-react` `^0.468.0`, Node `>= 20.9.0`.
 - Tidak ada test runner. Script hanya `dev`, `build`, `start`, `lint`.
 - Deploy Vercel: `https://allmova.vercel.app`; `metadataBase` di `src/app/layout.tsx`.
 - `next.config.mjs` memasang security headers untuk semua path dan **tidak** memasang CSP
@@ -154,6 +165,11 @@ Audit 30 November 2026 hanya mengubah dokumentasi (`README.md`, `AGENTS.md`,
 | `src/config/site.ts` | `appVersion v1.2.0`, `supportEmail`, WhatsApp admin, `trialDays 14`, harga 25k/240k |
 | `src/config/supabase.ts` | URL/anon key + fallback, `isSupabaseConfigured`, `getSupabaseClient()` |
 | `src/app/tutorial/page.tsx` | Halaman panduan + metadata + CTA bantuan |
+| `src/app/beacon/page.tsx` | Halaman Beacon publik (header/footer, metadata noindex) |
+| `src/components/beacon/BeaconViewer.tsx` | Polling 15 dtk, state loading/invalid/error/live |
+| `src/components/beacon/BeaconMap.tsx` | Leaflet `dynamic ssr:false`, tile Esri Dark Gray, track/route/marker |
+| `src/components/beacon/BeaconStatusCard.tsx` | Nama, badge status, statistik, waktu relatif |
+| `src/lib/beacon.ts` | Normalizer RPC, fetch, format jarak/durasi/pace/waktu |
 | `src/components/tutorial/tutorialSections.tsx` | 6 topik panduan (sumber konten) |
 | `src/components/tutorial/TutorialAccordion.tsx` | Accordion (`openId`, `inert`, grid-rows) |
 | `src/components/admin/AdminPanel.tsx` | Sesi, login, gerbang Owner, pemanggilan RPC user |
@@ -178,6 +194,10 @@ Audit 30 November 2026 hanya mengubah dokumentasi (`README.md`, `AGENTS.md`,
 - Panel pengumuman memakai akses tabel langsung (bukan RPC): select/insert/delete
   `public.announcements` dengan kolom `id, title, message, is_active, created_by, created_at`.
 - Relasi `announcements.created_by → auth.users(id)`.
+- Beacon publik membaca RPC `get_live_beacon(p_token)` (security definer, grant ke `anon`),
+  mengembalikan array baris `token, display_name, activity_type, status, lat, lng, speed_kmh,
+  distance_m, duration_sec, battery_pct, track_points, planned_route, updated_at, expires_at`.
+  Token tidak dikenal/kedaluwarsa → `[]`. Halaman tidak menulis tabel.
 
 ---
 
@@ -220,6 +240,13 @@ Audit 30 November 2026 hanya mengubah dokumentasi (`README.md`, `AGENTS.md`,
 12. **Mematikan PID `npm start` tidak mematikan `next-server` anak.** Saat uji port, cari
     `ps -eo pid,cmd | grep next-server` lalu kill PID `next-server`; jika tidak, build lama
     tetap melayani request dan hasil uji menyesatkan.
+13. **CartoDB basemaps sekarang minta API key.** `basemaps.cartocdn.com/dark_all/...` tetap
+    mengembalikan HTTP 200 tetapi tile berisi watermark "API KEY REQUIRED". Untuk peta gelap
+    tanpa key gunakan Esri `Canvas/World_Dark_Gray_Base` + `World_Dark_Gray_Reference`
+    (`server.arcgisonline.com/.../tile/{z}/{y}/{x}`, perhatikan urutan **z/y/x**).
+14. **Nama chunk Turbopack tidak selalu berubah antar build.** Browser bisa memakai JS lama
+    walau HTML baru; untuk uji visual buka origin/port berbeda atau hard reload, jangan hanya
+    menambah query di URL halaman.
 
 ---
 

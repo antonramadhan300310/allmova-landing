@@ -109,3 +109,68 @@
     display: none;
   }
 }
+
+/* ALLMOVA Beacon — Leaflet map chrome */
+.beacon-marker {
+  background: transparent;
+  border: 0;
+}
+
+.beacon-marker-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: var(--beacon-color, #a3e635);
+  opacity: 0.45;
+  animation: beacon-pulse 2.2s ease-out infinite;
+}
+
+.beacon-marker-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 9999px;
+  background: var(--beacon-color, #a3e635);
+  box-shadow:
+    0 0 0 2px rgba(13, 17, 18, 0.9),
+    0 0 14px var(--beacon-color, #a3e635);
+}
+
+@keyframes beacon-pulse {
+  0% {
+    transform: scale(0.45);
+    opacity: 0.55;
+  }
+  70%,
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+.leaflet-container {
+  background: #0d1112;
+  font-family: inherit;
+}
+
+.leaflet-control-attribution {
+  border-radius: 0 0 8px 0;
+  background: rgba(13, 17, 18, 0.72) !important;
+  color: rgba(255, 255, 255, 0.42) !important;
+  font-size: 9px !important;
+  line-height: 1.5 !important;
+  padding: 1px 5px !important;
+}
+
+.leaflet-control-attribution a {
+  color: rgba(213, 255, 36, 0.62) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .beacon-marker-ring {
+    animation: none;
+  }
+}
