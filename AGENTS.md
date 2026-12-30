@@ -62,6 +62,8 @@ Proyek Remotion mandiri (`package.json` sendiri) untuk video komersial vertikal 
 **tidak** masuk ke `package.json` root agar deploy Vercel tidak berubah. Render:
 `cd promo-video && npm install && npm run render` → `promo-video/out/allmova-intro-24s.mp4`.
 Verifikasi dengan `ffprobe` (1080×1920, 720 frame, 24,000 dtk) sebelum mengunggah.
+Folder ini dikecualikan di `tsconfig.json` root supaya CI/Vercel tidak perlu meng-install
+dependensi video; typecheck-nya lewat `cd promo-video && npm run typecheck`.
 
 
 ## Konvensi

@@ -165,8 +165,11 @@ Video komersial vertikal 9:16 untuk Reels/TikTok/Shorts: 1080×1920, 30 fps, **7
   Chrome Headless Shell ±102 MB diunduh sekali) → `promo-video/out/allmova-intro-24s.mp4`.
 - Pola `out` di `.gitignore` root ikut mengabaikan `promo-video/out`, jadi MP4 di-commit
   dengan `git add -f`.
-- Root `tsc`, `eslint .`, dan `next build` memindai `promo-video/src` (tsconfig `**/*.tsx`);
-  jaga folder itu tetap type-clean.
+- `promo-video` **dikecualikan** di `tsconfig.json` root (`"exclude": ["node_modules",
+  "promo-video"]`): CI dan Vercel hanya meng-install dependensi root, jadi tanpa pengecualian
+  `npx tsc --noEmit` / `next build` gagal `TS2307: Cannot find module 'remotion'`. Typecheck
+  video lewat `cd promo-video && npm run typecheck`. `eslint .` root tetap melintasi folder
+  itu (tanpa type info, aman).
 
 ---
 
