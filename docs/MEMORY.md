@@ -3,7 +3,7 @@
 Catatan kerja dan pengetahuan operasional untuk repositori ini. Dokumen ini sengaja dibuat
 ringkas dan faktual; acuan produk lengkap ada di [`DOCUMENTATION.md`](DOCUMENTATION.md).
 
-Terakhir diperbarui: **28 Desember 2026** (Beacon Live Viewer `/beacon` + tile Esri gelap).
+Terakhir diperbarui: **30 Desember 2026** (video promo Remotion `promo-video/`).
 
 ---
 
@@ -143,6 +143,30 @@ Perbaikan di `src/lib/mapLink.ts` + route:
 Audit 30 November 2026 hanya mengubah dokumentasi (`README.md`, `AGENTS.md`,
 `docs/DOCUMENTATION.md`, `docs/MEMORY.md`). Perubahan 10 Desember 2026 menambah route API,
 `src/lib/mapLink.ts`, test, dan `npm test`.
+
+---
+
+## Video promo Remotion (`promo-video/`, 2026-12-30)
+
+Video komersial vertikal 9:16 untuk Reels/TikTok/Shorts: 1080×1920, 30 fps, **720 frame
+(24,000 dtk)**, H.264 High `yuv420p` BT.709, tanpa audio. Proyek Remotion terpisah dengan
+`package.json` sendiri — dependensi video tidak masuk ke root, jadi deploy Vercel aman.
+
+- Timeline: 0–90 hook, 90–210 intro + badge Live Beacon, 210–330 rute + kartu smartwatch,
+  330–480 hero poster 3D (zoom/parallax + kilau tepi), 480–600 showcase stiker/FTP,
+  600–720 CTA logo + `allmova.vercel.app`. Overlap 8 frame (`CROSSFADE`) agar transisi silang.
+- Palet mengikuti brief komersial (`#0A0A0A / #FFFFFF / #A1A1AA / #A3E635`), bukan
+  `#B9F51E` landing; path mark tetap diimpor dari `src/lib/allmovaBrand.ts` agar identik.
+- Wordmark video memakai `ALLMOVA` latin penuh: glyph `Λ` tidak ada di subset latin Plus
+  Jakarta Sans sehingga akan jatuh ke font sistem.
+- Screenshot disalin ke `promo-video/public/screenshots`, font Plus Jakarta Sans 400–800
+  (latin) ke `promo-video/public/fonts`, dimuat lewat `FontFace` + `delayRender`.
+- Render: `cd promo-video && npm install && npm run render` (±70 dtk di 4 core, concurrency 3;
+  Chrome Headless Shell ±102 MB diunduh sekali) → `promo-video/out/allmova-intro-24s.mp4`.
+- Pola `out` di `.gitignore` root ikut mengabaikan `promo-video/out`, jadi MP4 di-commit
+  dengan `git add -f`.
+- Root `tsc`, `eslint .`, dan `next build` memindai `promo-video/src` (tsconfig `**/*.tsx`);
+  jaga folder itu tetap type-clean.
 
 ---
 

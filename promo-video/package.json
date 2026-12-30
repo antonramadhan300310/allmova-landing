@@ -1,0 +1,26 @@
+{
+  "name": "allmova-promo-video",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Video komersial vertikal ALLMOVA 9:16 (1080x1920, 30fps, 24 detik) yang dirender dengan Remotion.",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "node scripts/render.mjs",
+    "still": "remotion still src/index.ts AllmovaIntro out/still.png --frame=180",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.552",
+    "@remotion/cli": "4.0.552",
+    "@remotion/renderer": "4.0.552",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "remotion": "4.0.552"
+  },
+  "devDependencies": {
+    "@fontsource/plus-jakarta-sans": "^6.0.2",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "^5.9.3"
+  }
+}
