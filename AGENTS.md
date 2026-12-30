@@ -52,7 +52,19 @@ src/lib/screenshots.ts   slot screenshot + cache-busting
 scripts/resolve-map-link.test.mjs  test parser link pendek Google Maps
 scripts/security/        audit SAST/DAST/RLS + build-summary
 docs/                    DOCUMENTATION.md (acuan lengkap), MEMORY.md (catatan kerja)
+promo-video/             proyek Remotion terpisah untuk video 9:16 (npm run render)
 ```
+
+## Video promo (`promo-video/`)
+
+Proyek Remotion mandiri (`package.json` sendiri) untuk video komersial vertikal 9:16:
+1080×1920, 30 fps, 24 dtk (720 frame), H.264 `yuv420p`, tanpa audio. Dependensi video
+**tidak** masuk ke `package.json` root agar deploy Vercel tidak berubah. Render:
+`cd promo-video && npm install && npm run render` → `promo-video/out/allmova-intro-24s.mp4`.
+Verifikasi dengan `ffprobe` (1080×1920, 720 frame, 24,000 dtk) sebelum mengunggah.
+Folder ini dikecualikan di `tsconfig.json` root supaya CI/Vercel tidak perlu meng-install
+dependensi video; typecheck-nya lewat `cd promo-video && npm run typecheck`.
+
 
 ## Konvensi
 
