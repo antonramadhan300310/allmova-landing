@@ -2,3 +2,4 @@ node_modules
 .remotion
 out/*
 !out/allmova-intro-24s.mp4
+voiceover/

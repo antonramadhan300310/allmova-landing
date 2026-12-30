@@ -6,6 +6,7 @@
   "scripts": {
     "studio": "remotion studio src/index.ts",
     "render": "node scripts/render.mjs",
+    "voiceover": "python3 scripts/add-voiceover.py",
     "still": "remotion still src/index.ts AllmovaIntro out/still.png --frame=180",
     "typecheck": "tsc --noEmit"
   },
