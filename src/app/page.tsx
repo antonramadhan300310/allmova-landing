@@ -5,6 +5,7 @@ import { InstallGuide } from "@/components/InstallGuide";
 import { Navbar } from "@/components/Navbar";
 import { Pricing } from "@/components/Pricing";
 import { Screenshots } from "@/components/Screenshots";
+import { SmartwatchTeaser } from "@/components/SmartwatchTeaser";
 import { getScreenshots } from "@/lib/screenshots";
 
 export default function HomePage() {
@@ -17,6 +18,7 @@ export default function HomePage() {
         <Hero record={screenshots[0]} />
         <InstallGuide />
         <Features />
+        <SmartwatchTeaser />
         <Screenshots screenshots={screenshots} />
         <Pricing />
       </main>

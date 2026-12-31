@@ -58,6 +58,7 @@ export const siteConfig = {
   nav: [
     { label: "Fitur", href: "#fitur" },
     { label: "Tampilan Aplikasi", href: "#screenshots" },
+    { label: "Smartwatch", href: "/panduan-smartwatch" },
     { label: "Harga & Paket", href: "#harga" },
     { label: "Cara Instal", href: "#cara-instal" },
   ],
