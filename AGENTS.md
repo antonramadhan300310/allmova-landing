@@ -133,6 +133,15 @@ Hasil akurat di-cache permanen di `public.map_link_cache` (`short_id` case-sensi
 akurat `public, max-age=86400, s-maxage=86400`, 200 approximate `public, max-age=300`, semua
 non-200 `no-store`. SQL tabel ada di `docs/DOCUMENTATION.md` bagian 5.3.
 
+## Memori terakhir (2026-12-31)
+
+Halaman **Panduan Navigasi Smartwatch** di `/panduan-smartwatch`: `src/app/panduan-smartwatch/page.tsx`
++ `src/components/smartwatch/` (`SmartwatchGuide`, `WatchPreview`, `content.tsx`). Konten:
+ringkasan 3 keunggulan + mockup notifikasi jam, 4 langkah penggunaan, dan daftar smartwatch
+kompatibel < Rp 300.000 (tabel di `md+`, kartu di mobile). Teaser ringkas ada di landing
+(`src/components/SmartwatchTeaser.tsx`, section `#smartwatch`) dan tautan nav `Smartwatch`
+di `siteConfig.nav`. Metadata `canonical` + `openGraph` dengan `/opengraph-image.png`.
+
 ## Memori terakhir (2026-12-28)
 
 Halaman publik **ALLMOVA Beacon Live Viewer** di `/beacon?t=<token>`: `src/app/beacon/page.tsx`
